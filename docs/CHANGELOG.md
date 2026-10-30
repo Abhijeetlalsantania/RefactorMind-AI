@@ -2,6 +2,37 @@
 
 All notable changes to RefactorMind AI are documented in this file.
 
+## [Phase 2] — 2026-10-30
+
+### Added
+- **FastAPI Backend Engine**: Full RESTful architecture with modular structure (`backend/app/{api,core,models,schemas,services}`).
+- **Database Architecture**: SQLite by default (PostgreSQL-ready via `DATABASE_URL`) with SQLAlchemy models for `Project`, `RepositorySnapshot`, `RepositoryFile`, `AnalysisRun`, `Finding`, `Suggestion`, `ValidationResult`, and `AuditEvent`.
+- **Intake Pipeline & Security Validators**:
+  - Safe ZIP upload handler with Zip-Slip path traversal defense, archive corruption handling, decompression bomb guards, and empty repository checks.
+  - Public GitHub shallow clone runner with sanitized URL validation.
+  - Quick Snippet analyzer and built-in sample loader.
+  - File discovery scanner generating sha256 hash manifests and categorizing supported vs. unsupported files.
+- **Language Parsers & Metrics**:
+  - Python AST parser utilizing standard library `ast` for symbol extraction, cyclomatic complexity, nesting depth, and dead code.
+  - Structural pure-Python JavaScript/TypeScript parser handling multi-line conditionals, classes, methods, and uncalled/superseded routines.
+  - Sliding token-window line-hash code duplication engine.
+  - Module dependency analyzer calculating efferent/afferent coupling and circular dependency cycles.
+- **The 12 Anti-Pattern Detectors**:
+  - `LONG_METHOD`, `DEEP_NESTING`, `DUPLICATE_CODE`, `GOD_CLASS`
+  - `COMPLEX_CONDITIONAL`, `MAGIC_NUMBER`, `EXCESSIVE_COUPLING`, `DEAD_CODE`
+  - `LONG_PARAMETER_LIST`, `BROAD_EXCEPT`, `GLOBAL_STATE`, `HARDCODED_SECRET` (with secret value masking in evidence).
+- **Prioritisation, Health Score & In-Process Queue**:
+  - Code Health Score calculation (0-100, Grade A-F) normalized per 1,000 LOC with visible formula.
+  - Estimated technical debt hours based on severity-weighted effort.
+  - Top 5 Quick Wins extractor ranking high impact against low effort.
+  - Threaded in-process background task queue with live progress polling (0–100%).
+- **Reporting & Exporters**:
+  - Export capabilities in JSON, CSV, and printable executive HTML formats.
+- **Testing & Verification**:
+  - 27 automated pytest tests covering all 12 detectors with positive and negative fixtures, intake validation security, and black-box test cases BB-01 to BB-10.
+  - Benchmark evaluation on `samples/legacy_shop_py` and `samples/legacy_cart_js` achieving 100% recall on planted issues.
+- **Typed Frontend Client**: Added type-safe API client in `frontend/src/lib/api-client.ts`.
+
 ## [Phase 1] — 2026-10-30
 
 ### Added

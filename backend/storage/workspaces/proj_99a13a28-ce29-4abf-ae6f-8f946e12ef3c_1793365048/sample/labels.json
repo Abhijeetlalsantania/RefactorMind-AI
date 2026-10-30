@@ -1,0 +1,141 @@
+{
+  "project": "legacy_shop_py",
+  "language": "python",
+  "total_lines": 1217,
+  "description": "Legacy Python e-commerce module with planted code smells for benchmark evaluation",
+  "labels": [
+    {
+      "rule_id": "GOD_CLASS",
+      "file": "shop.py",
+      "class_name": "ShopManager",
+      "line_start": 19,
+      "line_end": 622,
+      "severity": "critical",
+      "confidence": "measured",
+      "metrics": {
+        "method_count": 22,
+        "lines_of_code": 603
+      },
+      "description": "ShopManager violates Single Responsibility Principle by managing inventory, orders, discounts, notifications, reporting, and customer state in a single class."
+    },
+    {
+      "rule_id": "LONG_METHOD",
+      "file": "shop.py",
+      "function": "process_order",
+      "line_start": 38,
+      "line_end": 372,
+      "severity": "high",
+      "confidence": "measured",
+      "metrics": {
+        "lines_of_code": 334,
+        "cyclomatic_complexity": 28
+      },
+      "description": "process_order spans over 330 lines handling validation, inventory locks, tax calculation, payment, shipping, and email dispatches."
+    },
+    {
+      "rule_id": "DEEP_NESTING",
+      "file": "shop.py",
+      "function": "process_order",
+      "line_start": 62,
+      "line_end": 140,
+      "severity": "high",
+      "confidence": "measured",
+      "metrics": {
+        "nesting_depth": 5
+      },
+      "description": "Order item validation has 5 levels of nested if/for statements."
+    },
+    {
+      "rule_id": "MAGIC_NUMBER",
+      "file": "shop.py",
+      "function": "process_order",
+      "line_start": 218,
+      "line_end": 235,
+      "severity": "medium",
+      "confidence": "heuristic",
+      "description": "Hardcoded tax rates 0.08, 0.13, 0.20, 0.19 and threshold limits without named constants."
+    },
+    {
+      "rule_id": "COMPLEX_CONDITIONAL",
+      "file": "shop.py",
+      "function": "process_order",
+      "line_start": 268,
+      "line_end": 274,
+      "severity": "medium",
+      "confidence": "heuristic",
+      "description": "Complex boolean conditional with 5 compound clauses checking vip tier, coupon eligibility, and cart limits."
+    },
+    {
+      "rule_id": "DUPLICATE_CODE",
+      "file": "utils.py",
+      "function": "validate_email, validate_phone, validate_address",
+      "line_start": 76,
+      "line_end": 215,
+      "severity": "medium",
+      "confidence": "measured",
+      "description": "Three validation functions share >80% duplicated structure, error handling, and telemetry logging."
+    },
+    {
+      "rule_id": "BROAD_EXCEPT",
+      "file": "utils.py",
+      "function": "validate_email",
+      "line_start": 88,
+      "line_end": 90,
+      "severity": "high",
+      "confidence": "measured",
+      "description": "Bare except clause silently catches and discards all exceptions including SystemExit and KeyboardInterrupt."
+    },
+    {
+      "rule_id": "GLOBAL_STATE",
+      "file": "utils.py",
+      "variable": "GLOBAL_CONFIG",
+      "line_start": 14,
+      "line_end": 74,
+      "severity": "high",
+      "confidence": "heuristic",
+      "description": "Module-level mutable dictionary modified across concurrent requests without synchronization."
+    },
+    {
+      "rule_id": "DEAD_CODE",
+      "file": "utils.py",
+      "function": "legacy_format",
+      "line_start": 217,
+      "line_end": 240,
+      "severity": "low",
+      "confidence": "heuristic",
+      "description": "Deprecated helper retained after v3 migration with zero inbound references."
+    },
+    {
+      "rule_id": "HARDCODED_SECRET",
+      "file": "database.py",
+      "variable": "db_password, api_key",
+      "line_start": 21,
+      "line_end": 22,
+      "severity": "critical",
+      "confidence": "measured",
+      "description": "Hardcoded credentials (database password and API key) committed in source code."
+    },
+    {
+      "rule_id": "LONG_PARAMETER_LIST",
+      "file": "database.py",
+      "function": "create_customer_record",
+      "line_start": 141,
+      "line_end": 145,
+      "severity": "medium",
+      "confidence": "measured",
+      "metrics": {
+        "parameter_count": 9
+      },
+      "description": "Function accepts 9 individual positional parameters instead of a structured customer DTO."
+    },
+    {
+      "rule_id": "EXCESSIVE_COUPLING",
+      "file": "database.py",
+      "line_start": 1,
+      "line_end": 20,
+      "severity": "high",
+      "confidence": "heuristic",
+      "description": "Circular bidirectional dependency between database layer and shop presentation helpers."
+    }
+  ]
+}

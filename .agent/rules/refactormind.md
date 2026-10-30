@@ -10,3 +10,4 @@
 8. ARTIFACTS: always produce a task list, an implementation plan and a walkthrough. Verify UI in the browser and attach screenshots.
 9. WORKFLOW: do one phase at a time. When finished, stop and summarise what is done, what is not done, and how to run it.
 10. Keep README.md and docs/CHANGELOG.md updated after every phase.
+
