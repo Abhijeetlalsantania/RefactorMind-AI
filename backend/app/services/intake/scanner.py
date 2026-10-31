@@ -188,3 +188,4 @@ def load_sample_snapshot(sample_name: str, target_dir: Path) -> dict[str, Any]:
             shutil.copy2(item, target_dir / item.name)
 
     return scan_directory(target_dir)
+

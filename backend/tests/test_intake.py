@@ -66,3 +66,4 @@ def test_github_url_validation():
 
     with pytest.raises(IntakeValidationError):
         validate_github_url("https://github.com/foo/bar; rm -rf /")
+

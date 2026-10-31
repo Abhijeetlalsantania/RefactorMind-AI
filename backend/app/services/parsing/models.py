@@ -53,3 +53,4 @@ class ParsedCodeFile(BaseModel):
     magic_numbers: list[LiteralOccurrence] = Field(default_factory=list)
     dead_code_blocks: list[dict[str, Any]] = Field(default_factory=list)
     raw_lines: list[str] = Field(default_factory=list)
+

@@ -235,3 +235,4 @@ def test_hardcoded_secret_detector():
     assert "sk_live_9876543210abcdef12345" not in findings_pos[0].evidence_json["masked_value"]
     assert "***" in findings_pos[0].evidence_json["masked_value"]
     assert len(findings_neg) == 0
+

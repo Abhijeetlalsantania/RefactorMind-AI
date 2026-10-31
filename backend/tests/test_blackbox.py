@@ -214,3 +214,4 @@ def test_bb_10_report_exports():
     assert html_rep.status_code == 200
     assert "<!DOCTYPE html>" in html_rep.text
     assert "RefactorMind AI" in html_rep.text
+

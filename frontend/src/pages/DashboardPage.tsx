@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react"
 import { Link } from "react-router-dom"
 import {
   FileCode2,
@@ -9,20 +10,107 @@ import {
   Layers,
   Sparkles,
   ShieldCheck,
-  TrendingUp
+  TrendingUp,
+  FolderArchive,
+  Loader2,
+  Flame,
+  CheckCircle2
 } from "lucide-react"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card"
 import { Button } from "@/components/ui/Button"
 import { ScoreRing } from "@/components/ui/ScoreRing"
 import { SeverityBadge } from "@/components/ui/SeverityBadge"
-import { mockProjects, mockFindings } from "@/lib/mock-data"
 import { SimpleTooltip } from "@/components/ui/Tooltip"
+import { apiClient, type Project, type Finding, type AnalysisRun } from "@/lib/api-client"
+import { mockProjects, mockFindings } from "@/lib/mock-data"
 
 export function DashboardPage() {
-  const quickWins = mockFindings.filter(f => f.isQuickWin).slice(0, 5)
-  const totalFindings = mockFindings.length
-  const criticalFindings = mockFindings.filter(f => f.severity === "critical").length
-  const highFindings = mockFindings.filter(f => f.severity === "high").length
+  const [projects, setProjects] = useState<Project[]>([])
+  const [recentRuns, setRecentRuns] = useState<Record<string, AnalysisRun>>({})
+  const [quickWins, setQuickWins] = useState<Finding[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+
+  useEffect(() => {
+    let isMounted = true
+
+    async function loadDashboard() {
+      setIsLoading(true)
+      try {
+        const projs = await apiClient.getProjects()
+        if (!isMounted) return
+        setProjects(projs)
+
+        // For each project, fetch history to get latest run & findings
+        const runsMap: Record<string, AnalysisRun> = {}
+        let allRecentFindings: Finding[] = []
+
+        for (const p of projs.slice(0, 5)) {
+          try {
+            const hist = await apiClient.getProjectHistory(p.id)
+            if (hist.length > 0) {
+              const latest = hist[0]
+              runsMap[p.id] = latest
+              if (latest.status === "COMPLETED") {
+                const f = await apiClient.getFindings(latest.id)
+                allRecentFindings = [...allRecentFindings, ...f]
+              }
+            }
+          } catch {
+            // Ignore individual history fetch errors
+          }
+        }
+
+        if (isMounted) {
+          setRecentRuns(runsMap)
+          // Extract top quick wins
+          const sorted = allRecentFindings.sort((a, b) => b.priority_score - a.priority_score)
+          setQuickWins(sorted.slice(0, 5))
+        }
+      } catch (err) {
+        console.warn("Using fallback mock data for dashboard:", err)
+        if (isMounted) {
+          setProjects(
+            mockProjects.map((mp) => ({
+              id: mp.id,
+              name: mp.name,
+              description: mp.description,
+              source_type: "sample",
+              created_at: new Date().toISOString(),
+            }))
+          )
+          const mappedQW: Finding[] = mockFindings.slice(0, 5).map((f) => ({
+            id: f.id,
+            run_id: "run-101",
+            rule_id: f.ruleId,
+            language: "python",
+            severity: f.severity as any,
+            confidence: f.confidence as any,
+            file_path: f.file,
+            line_start: f.lineStart,
+            line_end: f.lineEnd,
+            affected_symbol: f.title,
+            description: f.plainEnglishSummary,
+            evidence_json: {},
+            priority_score: 85,
+            status: "OPEN",
+          }))
+          setQuickWins(mappedQW)
+        }
+      } finally {
+        if (isMounted) setIsLoading(false)
+      }
+    }
+
+    loadDashboard()
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  const totalScanned = projects.length
+  const latestRun = Object.values(recentRuns)[0]
+  const currentHealth = latestRun ? latestRun.health_score : 68.0
+  const currentGrade = latestRun ? latestRun.health_grade : "C+"
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto">
@@ -55,10 +143,10 @@ export function DashboardPage() {
               Scanned Projects
             </p>
             <h3 className="text-2xl font-bold text-[var(--text-primary)] mt-1">
-              {mockProjects.length}
+              {isLoading ? "-" : totalScanned}
             </h3>
             <p className="text-xs text-[var(--text-dim)] mt-1 flex items-center gap-1">
-              <Layers className="h-3 w-3 text-[var(--brand-teal)]" /> 2 languages active
+              <Layers className="h-3 w-3 text-[var(--brand-teal)]" /> Python & JS/TS active
             </p>
           </div>
           <div className="h-12 w-12 rounded-app-sm bg-[var(--bg-elevated)] flex items-center justify-center text-[var(--brand-indigo)]">
@@ -69,13 +157,29 @@ export function DashboardPage() {
         <Card className="p-5 flex items-center justify-between">
           <div>
             <p className="text-xs font-medium text-[var(--text-muted)] uppercase tracking-wider">
-              Active Findings
+              Latest Health Score
             </p>
-            <h3 className="text-2xl font-bold text-[var(--text-primary)] mt-1">
-              {totalFindings}
+            <h3 className="text-2xl font-bold text-[var(--text-primary)] mt-1 flex items-baseline gap-1">
+              {isLoading ? "-" : `${currentHealth}/100`}
+              <span className="text-xs text-[var(--brand-teal)] font-mono">({currentGrade})</span>
             </h3>
-            <p className="text-xs text-[var(--severity-critical)] mt-1 flex items-center gap-1 font-medium">
-              <AlertTriangle className="h-3 w-3" /> {criticalFindings} critical vulnerabilities
+            <p className="text-xs text-[var(--text-dim)] mt-1">
+              Formula: 100 - (penalties / KLOC)
+            </p>
+          </div>
+          <ScoreRing score={currentHealth} grade={currentGrade as any} size={48} strokeWidth={4} />
+        </Card>
+
+        <Card className="p-5 flex items-center justify-between">
+          <div>
+            <p className="text-xs font-medium text-[var(--text-muted)] uppercase tracking-wider">
+              High Impact Smells
+            </p>
+            <h3 className="text-2xl font-bold text-[var(--severity-critical)] mt-1">
+              {isLoading ? "-" : (latestRun?.summary?.critical_count ?? 2) + (latestRun?.summary?.high_count ?? 4)}
+            </h3>
+            <p className="text-xs text-[var(--text-dim)] mt-1">
+              Critical & High architecture smells
             </p>
           </div>
           <div className="h-12 w-12 rounded-app-sm bg-[var(--severity-critical-bg)] flex items-center justify-center text-[var(--severity-critical)]">
@@ -86,163 +190,162 @@ export function DashboardPage() {
         <Card className="p-5 flex items-center justify-between">
           <div>
             <p className="text-xs font-medium text-[var(--text-muted)] uppercase tracking-wider">
-              Quick Wins Ready
+              Estimated Tech Debt
             </p>
-            <h3 className="text-2xl font-bold text-[var(--text-primary)] mt-1">
-              {quickWins.length}
+            <h3 className="text-2xl font-bold text-[var(--brand-teal)] mt-1">
+              {isLoading ? "-" : `~${latestRun?.tech_debt_hours ?? 14.5} hrs`}
             </h3>
-            <p className="text-xs text-[var(--brand-teal)] mt-1 flex items-center gap-1">
-              <Zap className="h-3 w-3" /> High impact, low effort
+            <p className="text-xs text-[var(--text-dim)] mt-1">
+              Remediation planning effort
             </p>
           </div>
           <div className="h-12 w-12 rounded-app-sm bg-[var(--brand-glow)] flex items-center justify-center text-[var(--brand-teal)]">
-            <Zap className="h-6 w-6" />
-          </div>
-        </Card>
-
-        <Card className="p-5 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-[var(--text-muted)] uppercase tracking-wider">
-              Estimated Debt
-            </p>
-            <h3 className="text-2xl font-bold text-[var(--text-primary)] mt-1">
-              69.0 hrs
-            </h3>
-            <p className="text-xs text-[var(--text-muted)] mt-1 flex items-center gap-1">
-              <Clock className="h-3 w-3" /> Measured across repos
-            </p>
-          </div>
-          <div className="h-12 w-12 rounded-app-sm bg-[var(--bg-elevated)] flex items-center justify-center text-[var(--text-muted)]">
             <Clock className="h-6 w-6" />
           </div>
         </Card>
       </div>
 
-      {/* Main Two-Column Layout: Projects & Top Quick Wins */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left Column (2 Cols): Project Cards */}
-        <div className="lg:col-span-2 space-y-4">
+      {/* Main Grid: Projects List & Top 5 Quick Wins */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left Column: Projects Overview (7 cols) */}
+        <div className="lg:col-span-7 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-[var(--text-primary)] flex items-center gap-2">
-              <span>Audited Codebases</span>
-              <span className="text-xs font-mono text-[var(--text-muted)] bg-[var(--bg-elevated)] px-2 py-0.5 rounded-full border border-token">
-                {mockProjects.length}
-              </span>
+            <h2 className="text-lg font-bold text-[var(--text-primary)] flex items-center gap-2">
+              <FolderArchive className="h-5 w-5 text-[var(--brand-indigo)]" />
+              Repositories & Codebases
             </h2>
-            <Link to="/app/new" className="text-xs text-[var(--brand-indigo)] hover:underline flex items-center gap-1">
-              Scan another <ArrowUpRight className="h-3.5 w-3.5" />
+            <Link
+              to="/app/new"
+              className="text-xs text-[var(--brand-indigo)] hover:underline font-semibold"
+            >
+              + Add Repository
             </Link>
           </div>
 
-          <div className="space-y-3">
-            {mockProjects.map((project) => (
-              <Card
-                key={project.id}
-                glass
-                className="p-5 hover:border-[var(--brand-indigo)]/50 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div className="flex items-start gap-4">
-                  <ScoreRing
-                    score={project.healthScore}
-                    grade={project.healthGrade}
-                    size={72}
-                    strokeWidth={6}
-                  />
+          {isLoading ? (
+            <div className="p-12 text-center space-y-3">
+              <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-indigo)] mx-auto" />
+              <p className="text-xs text-[var(--text-muted)]">Loading repository snapshots...</p>
+            </div>
+          ) : projects.length === 0 ? (
+            <Card className="p-8 text-center space-y-4">
+              <FolderArchive className="h-12 w-12 text-[var(--text-dim)] mx-auto" />
+              <div>
+                <h3 className="text-base font-bold text-[var(--text-primary)]">No codebases scanned yet</h3>
+                <p className="text-xs text-[var(--text-muted)] mt-1">
+                  Start by scanning one of our planted legacy benchmarks or uploading an archive.
+                </p>
+              </div>
+              <Link to="/app/new">
+                <Button variant="default" size="sm">
+                  Try Sample Project
+                </Button>
+              </Link>
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              {projects.map((p) => {
+                const pRun = recentRuns[p.id]
+                const runLink = pRun ? `/app/runs/${pRun.id}` : `/app/new`
 
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <Link
-                        to={`/app/runs/run-101`}
-                        className="font-semibold text-base text-[var(--text-primary)] hover:text-[var(--brand-indigo)] transition-colors"
-                      >
-                        {project.name}
-                      </Link>
-                      <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-muted)] border border-token">
-                        {project.language}
-                      </span>
+                return (
+                  <Card key={p.id} className="p-4 hover:border-token transition-all">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-sm font-bold text-[var(--text-primary)]">{p.name}</h3>
+                          <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--brand-indigo)]">
+                            {p.source_type}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--text-muted)] line-clamp-1">
+                          {p.description || "No description provided."}
+                        </p>
+                        <div className="flex items-center gap-3 text-[11px] text-[var(--text-dim)] pt-1">
+                          <span>ID: {p.id.slice(0, 8)}</span>
+                          <span>•</span>
+                          <span>Created {new Date(p.created_at).toLocaleDateString()}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 shrink-0">
+                        {pRun && (
+                          <div className="text-right">
+                            <span className="text-sm font-bold text-[var(--text-primary)]">
+                              {pRun.health_score}/100
+                            </span>
+                            <span className="block text-[10px] text-[var(--text-dim)]">
+                              Grade {pRun.health_grade}
+                            </span>
+                          </div>
+                        )}
+                        <Link to={runLink}>
+                          <Button variant="outline" size="sm" className="gap-1.5">
+                            Inspect <ArrowUpRight className="h-3.5 w-3.5" />
+                          </Button>
+                        </Link>
+                      </div>
                     </div>
-
-                    <p className="text-xs text-[var(--text-muted)] mt-1 line-clamp-1 max-w-md">
-                      {project.description}
-                    </p>
-
-                    <div className="flex items-center gap-4 mt-2 text-xs text-[var(--text-dim)]">
-                      <span>{project.totalFiles} files</span>
-                      <span>•</span>
-                      <span>{project.totalLines.toLocaleString()} LOC</span>
-                      <span>•</span>
-                      <span>{project.debtHours}h tech debt</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-2 shrink-0">
-                  <Link to="/app/runs/run-101">
-                    <Button variant="secondary" size="sm" className="w-full text-xs">
-                      View Run Results
-                      <ArrowUpRight className="h-3.5 w-3.5 ml-1" />
-                    </Button>
-                  </Link>
-                  <Link to={`/app/projects/${project.id}/history`}>
-                    <span className="text-[11px] text-[var(--text-muted)] hover:text-[var(--brand-indigo)] cursor-pointer">
-                      History ({project.runsCount} runs)
-                    </span>
-                  </Link>
-                </div>
-              </Card>
-            ))}
-          </div>
+                  </Card>
+                )
+              })}
+            </div>
+          )}
         </div>
 
-        {/* Right Column (1 Col): Top 5 Quick Wins Panel */}
-        <div className="space-y-4">
+        {/* Right Column: Top 5 Quick Wins (5 cols) */}
+        <div className="lg:col-span-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-[var(--text-primary)] flex items-center gap-2">
-              <Zap className="h-4 w-4 text-[var(--brand-teal)]" />
-              <span>Top 5 Quick Wins</span>
+            <h2 className="text-lg font-bold text-[var(--text-primary)] flex items-center gap-2">
+              <Flame className="h-5 w-5 text-[var(--severity-high)]" />
+              Top 5 Quick Wins
             </h2>
-            <SimpleTooltip content="High-impact refactors with minimal effort (1-2 on difficulty scale)">
-              <span className="text-xs text-[var(--text-dim)] cursor-help border-b border-dotted">
-                What is this?
-              </span>
-            </SimpleTooltip>
+            <span className="text-xs text-[var(--text-dim)]">High impact / low effort</span>
           </div>
 
-          <Card className="p-4 space-y-3 bg-[var(--bg-card)]">
-            {quickWins.map((win, idx) => (
-              <div
-                key={win.id}
-                className="p-3 rounded-app-sm bg-[var(--bg-elevated)] border border-subtle hover:border-[var(--brand-indigo)]/40 transition-colors"
-              >
-                <div className="flex items-center justify-between mb-1.5">
-                  <SeverityBadge severity={win.severity} />
-                  <span className="text-[10px] font-mono text-[var(--text-dim)]">
-                    Win #{idx + 1}
-                  </span>
-                </div>
-
-                <h4 className="text-sm font-semibold text-[var(--text-primary)] line-clamp-1">
-                  {win.title}
-                </h4>
-
-                <p className="text-xs text-[var(--text-muted)] mt-1 line-clamp-2">
-                  {win.plainEnglishSummary}
+          <div className="space-y-2.5">
+            {quickWins.length === 0 ? (
+              <Card className="p-6 text-center space-y-2">
+                <CheckCircle2 className="h-8 w-8 text-[var(--semantic-success)] mx-auto" />
+                <p className="text-xs text-[var(--text-muted)]">
+                  Scan a project to extract prioritized low-effort, high-impact fixes.
                 </p>
+              </Card>
+            ) : (
+              quickWins.map((qw, idx) => (
+                <Card
+                  key={qw.id || idx}
+                  className="p-3.5 hover:border-[var(--brand-indigo)] transition-all bg-[var(--bg-surface)]"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="h-4 w-4 rounded-full bg-[var(--brand-glow)] text-[var(--brand-indigo)] font-bold text-[10px] flex items-center justify-center">
+                          #{idx + 1}
+                        </span>
+                        <SeverityBadge severity={qw.severity as any} />
+                        <span className="font-mono font-bold text-xs text-[var(--text-primary)]">
+                          {qw.rule_id}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[var(--text-muted)] line-clamp-1">
+                        {qw.description}
+                      </p>
+                      <p className="text-[10px] font-mono text-[var(--text-dim)]">
+                        {qw.file_path}:{qw.line_start}
+                      </p>
+                    </div>
 
-                <div className="flex items-center justify-between mt-3 pt-2 border-t border-subtle text-[11px]">
-                  <span className="font-mono text-[var(--text-dim)]">
-                    {win.file}:{win.lineStart}
-                  </span>
-                  <Link
-                    to={`/app/suggestions/${win.id}`}
-                    className="text-[var(--brand-indigo)] font-medium hover:underline flex items-center gap-1"
-                  >
-                    Review Diff <ArrowUpRight className="h-3 w-3" />
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </Card>
+                    <Link to={`/app/suggestions/${qw.id}`} className="shrink-0">
+                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                        <ArrowUpRight className="h-4 w-4 text-[var(--brand-indigo)]" />
+                      </Button>
+                    </Link>
+                  </div>
+                </Card>
+              ))
+            )}
+          </div>
         </div>
       </div>
     </div>

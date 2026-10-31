@@ -118,3 +118,4 @@ def extract_top_quick_wins(findings: list[FindingDraft], limit: int = 5) -> list
 
     scored.sort(key=lambda x: x[0], reverse=True)
     return [item[1] for item in scored[:limit]]
+

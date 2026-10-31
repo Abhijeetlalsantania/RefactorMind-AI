@@ -260,3 +260,4 @@ def parse_python_source(code: str, file_path: str) -> ParsedCodeFile:
                     ))
 
     return parsed
+

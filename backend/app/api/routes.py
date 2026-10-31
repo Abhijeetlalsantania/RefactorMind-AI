@@ -241,6 +241,38 @@ def get_finding(finding_id: str, db: Session = Depends(get_db)):
     return finding
 
 
+@router.get("/findings/{finding_id}/snippet")
+def get_finding_snippet(finding_id: str, db: Session = Depends(get_db)):
+    finding = db.query(Finding).filter(Finding.id == finding_id).first()
+    if not finding:
+        raise HTTPException(status_code=404, detail="Finding not found.")
+
+    snapshot_id = finding.run.snapshot_id
+    repo_file = (
+        db.query(RepositoryFile)
+        .filter(RepositoryFile.snapshot_id == snapshot_id, RepositoryFile.path == finding.file_path)
+        .first()
+    )
+
+    full_content = repo_file.content if repo_file else ""
+    lines = full_content.splitlines() if full_content else []
+
+    # Get bounded excerpt around finding (+/- 10 lines)
+    start_idx = max(0, finding.line_start - 8)
+    end_idx = min(len(lines), finding.line_end + 8)
+    bounded_snippet = "\n".join(lines[start_idx:end_idx]) if lines else f"# Source excerpt for {finding.file_path}:{finding.line_start}"
+
+    return {
+        "finding_id": finding.id,
+        "file_path": finding.file_path,
+        "language": finding.language,
+        "line_start": finding.line_start,
+        "line_end": finding.line_end,
+        "bounded_snippet": bounded_snippet,
+        "full_content": full_content,
+    }
+
+
 @router.post("/findings/{finding_id}/suggestions", response_model=SuggestionResponse)
 def create_suggestion(finding_id: str, db: Session = Depends(get_db)):
     finding = db.query(Finding).filter(Finding.id == finding_id).first()

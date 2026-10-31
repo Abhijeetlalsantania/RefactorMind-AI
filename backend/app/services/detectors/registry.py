@@ -54,3 +54,4 @@ class DetectorRegistry:
                 # Log error and keep pipeline resilient
                 print(f"[ERROR] Detector {detector.rule_id} failed: {e}")
         return findings
+

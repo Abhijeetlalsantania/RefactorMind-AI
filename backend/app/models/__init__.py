@@ -157,3 +157,4 @@ class AuditEvent(Base):
     timestamp = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     project = relationship("Project", back_populates="audit_events")
+

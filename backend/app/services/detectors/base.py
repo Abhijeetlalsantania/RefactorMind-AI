@@ -38,3 +38,4 @@ class BaseDetector(ABC):
     def detect(self, analysis_context: dict[str, Any]) -> list[FindingDraft]:
         """Runs detector analysis against parsed files and metrics in the context."""
         pass
+

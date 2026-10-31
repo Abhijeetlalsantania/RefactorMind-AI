@@ -140,3 +140,4 @@ def export_html_report(run_data: dict[str, Any]) -> str:
 </body>
 </html>
 """
+

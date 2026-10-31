@@ -1,9 +1,9 @@
 /**
  * RefactorMind AI — Typed API Client
- * Facilitates communication with the FastAPI backend engine.
+ * Connects frontend UI to FastAPI backend engine.
  */
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
+const API_BASE_URL = '/api';
 
 export interface Project {
   id: string;
@@ -79,9 +79,18 @@ export interface QuickScanResponse {
   quick_wins: Finding[];
 }
 
+export interface AuditEvent {
+  id: string;
+  project_id?: string;
+  action: string;
+  actor: string;
+  details_json: Record<string, any>;
+  timestamp: string;
+}
+
 export const apiClient = {
   // Health
-  async getHealth(): Promise<{ status: string; app: string; version: string }> {
+  async getHealth(): Promise<{ status: string; app: string; version: string; database?: string }> {
     const res = await fetch(`${API_BASE_URL}/health`);
     if (!res.ok) throw new Error('Backend health check failed');
     return res.json();
@@ -94,13 +103,22 @@ export const apiClient = {
     return res.json();
   },
 
-  async createProject(data: { name: string; description?: string; source_type?: string }): Promise<Project> {
+  async getProject(projectId: string): Promise<Project> {
+    const res = await fetch(`${API_BASE_URL}/projects/${projectId}`);
+    if (!res.ok) throw new Error('Failed to fetch project details');
+    return res.json();
+  },
+
+  async createProject(data: { name: string; description?: string; source_type?: string; source_reference?: string }): Promise<Project> {
     const res = await fetch(`${API_BASE_URL}/projects`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     });
-    if (!res.ok) throw new Error('Failed to create project');
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to create project');
+    }
     return res.json();
   },
 
@@ -112,7 +130,10 @@ export const apiClient = {
       method: 'POST',
       body: formData,
     });
-    if (!res.ok) throw new Error('Failed to create sample snapshot');
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to create sample snapshot');
+    }
     return res.json();
   },
 
@@ -123,7 +144,24 @@ export const apiClient = {
       method: 'POST',
       body: formData,
     });
-    if (!res.ok) throw new Error('Failed to upload ZIP archive');
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to upload ZIP archive');
+    }
+    return res.json();
+  },
+
+  async createSnapshotFromGithub(projectId: string, githubUrl: string): Promise<any> {
+    const formData = new FormData();
+    formData.append('github_url', githubUrl);
+    const res = await fetch(`${API_BASE_URL}/projects/${projectId}/snapshots`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to clone repository');
+    }
     return res.json();
   },
 
@@ -133,7 +171,10 @@ export const apiClient = {
       ? `${API_BASE_URL}/projects/${projectId}/analysis-runs?snapshot_id=${snapshotId}`
       : `${API_BASE_URL}/projects/${projectId}/analysis-runs`;
     const res = await fetch(url, { method: 'POST' });
-    if (!res.ok) throw new Error('Failed to trigger analysis run');
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to trigger analysis run');
+    }
     return res.json();
   },
 
@@ -143,14 +184,35 @@ export const apiClient = {
     return res.json();
   },
 
-  async getFindings(runId: string, filters?: { severity?: string; rule_id?: string; status?: string }): Promise<Finding[]> {
+  async getFindings(runId: string, filters?: { severity?: string; rule_id?: string; status?: string; file_path?: string }): Promise<Finding[]> {
     const params = new URLSearchParams();
-    if (filters?.severity) params.set('severity', filters.severity);
+    if (filters?.severity && filters.severity !== 'all') params.set('severity', filters.severity);
     if (filters?.rule_id) params.set('rule_id', filters.rule_id);
     if (filters?.status) params.set('status', filters.status);
+    if (filters?.file_path) params.set('file_path', filters.file_path);
 
     const res = await fetch(`${API_BASE_URL}/analysis-runs/${runId}/findings?${params.toString()}`);
     if (!res.ok) throw new Error('Failed to fetch findings');
+    return res.json();
+  },
+
+  async getFinding(findingId: string): Promise<Finding> {
+    const res = await fetch(`${API_BASE_URL}/findings/${findingId}`);
+    if (!res.ok) throw new Error('Failed to fetch finding');
+    return res.json();
+  },
+
+  async getFindingSnippet(findingId: string): Promise<{
+    finding_id: string;
+    file_path: string;
+    language: string;
+    line_start: number;
+    line_end: number;
+    bounded_snippet: string;
+    full_content: string;
+  }> {
+    const res = await fetch(`${API_BASE_URL}/findings/${findingId}/snippet`);
+    if (!res.ok) throw new Error('Failed to fetch finding snippet');
     return res.json();
   },
 
@@ -161,11 +223,17 @@ export const apiClient = {
     return res.json();
   },
 
-  async recordDecision(suggestionId: string, decision: 'ACCEPT' | 'REJECT' | 'DEFER'): Promise<Suggestion> {
+  async getSuggestion(suggestionId: string): Promise<Suggestion> {
+    const res = await fetch(`${API_BASE_URL}/suggestions/${suggestionId}`);
+    if (!res.ok) throw new Error('Failed to fetch suggestion');
+    return res.json();
+  },
+
+  async recordDecision(suggestionId: string, decision: 'ACCEPT' | 'REJECT' | 'DEFER', comment?: string): Promise<Suggestion> {
     const res = await fetch(`${API_BASE_URL}/suggestions/${suggestionId}/decision`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ decision }),
+      body: JSON.stringify({ decision, comment }),
     });
     if (!res.ok) throw new Error('Failed to record decision');
     return res.json();
@@ -190,7 +258,23 @@ export const apiClient = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code, language }),
     });
-    if (!res.ok) throw new Error('Quick scan failed');
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Quick scan failed');
+    }
+    return res.json();
+  },
+
+  // History & Reports
+  async getProjectHistory(projectId: string): Promise<AnalysisRun[]> {
+    const res = await fetch(`${API_BASE_URL}/projects/${projectId}/history`);
+    if (!res.ok) throw new Error('Failed to fetch project history');
+    return res.json();
+  },
+
+  async getAuditTrail(): Promise<AuditEvent[]> {
+    const res = await fetch(`${API_BASE_URL}/audit`);
+    if (!res.ok) throw new Error('Failed to fetch audit trail');
     return res.json();
   },
 };

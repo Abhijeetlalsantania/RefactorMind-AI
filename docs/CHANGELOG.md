@@ -2,6 +2,33 @@
 
 All notable changes to RefactorMind AI are documented in this file.
 
+## [Phase 3] — 2026-10-31
+
+### Added
+- **Live Engine UI Integration**: Connected React + TypeScript UI directly to the FastAPI REST backend engine.
+- **Vite Reverse Proxy**: Configured Vite development server with `/api` reverse proxy to port 8000 for seamless cross-origin requests.
+- **Intake Pipeline & Live Polling**:
+  - Implemented real asynchronous analysis polling in `NewScanPage.tsx` with dynamic progress percentage (10% to 100%) and stage descriptions.
+  - Connected Sample Project analysis (`legacy_shop_py` & `legacy_cart_js`), ZIP upload, and GitHub clone to the real backend.
+  - Implemented instant Quick Snippet inspection with direct findings and Code Health feedback.
+- **Dynamic Results & Visual Insights**:
+  - Connected `ResultsPage.tsx` to live backend runs and findings database.
+  - Live Severity Donut chart using Recharts for critical, high, medium, low distributions.
+  - Top Findings by Detector horizontal bar chart.
+  - File Smells Hotspot Map clustering detected issues across codebase files.
+  - Interactive Module Coupling overview highlighting efferent and afferent metrics.
+  - Top 5 Quick Wins panel with one-click navigation to refactor proposals.
+  - Integrated Monaco Code Viewer with `/api/findings/:id/snippet` to display targeted source AST excerpts with line markers.
+  - Direct links to print-ready HTML report, CSV spreadsheet, and raw machine JSON payload.
+- **Interactive Refactor Review**:
+  - Connected `SuggestionReviewPage.tsx` to live finding suggestions.
+  - Monaco side-by-side DiffEditor comparing original source code with proposed refactoring candidate.
+  - Sandboxed validation runner and reversible decision workflow (Accept, Reject, Defer, Undo).
+- **Dashboard Synchronization**:
+  - Connected `DashboardPage.tsx` to fetch persistent projects, calculate real health scores, and surface active Quick Wins.
+- **End-to-End Automated Browser Verification**:
+  - Built `frontend/scripts/verify_phase3.js` using Puppeteer and Microsoft Edge to execute and record the complete happy-path workflow with live screenshots.
+
 ## [Phase 2] — 2026-10-30
 
 ### Added

@@ -60,3 +60,4 @@ def validate_github_url(url: str) -> str:
     if not re.match(pattern, cleaned):
         raise IntakeValidationError("Invalid GitHub repository URL. Must match 'https://github.com/owner/repo'.")
     return cleaned
+

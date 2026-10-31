@@ -34,3 +34,4 @@ def init_db() -> None:
     # Import all models so Base has metadata registered
     import backend.app.models  # noqa: F401
     Base.metadata.create_all(bind=engine)
+
