@@ -1,0 +1,258 @@
+{
+  "generated_at": "2026-11-26T08:56:36.012145+00:00",
+  "benchmarks": [
+    {
+      "sample": "legacy_shop_py",
+      "language": "python",
+      "total_files": 4,
+      "total_lines": 1358,
+      "health_score": 0.0,
+      "health_grade": "F",
+      "tech_debt_hours": 73.8,
+      "total_detected": 77,
+      "ground_truth_count": 12,
+      "matches": [
+        {
+          "rule_id": "GOD_CLASS",
+          "target_file": "shop.py",
+          "expected_severity": "critical",
+          "detected": true,
+          "detected_file": "shop.py",
+          "detected_line": 19,
+          "confidence": "Measured"
+        },
+        {
+          "rule_id": "LONG_METHOD",
+          "target_file": "shop.py",
+          "expected_severity": "high",
+          "detected": true,
+          "detected_file": "shop.py",
+          "detected_line": 38,
+          "confidence": "Measured"
+        },
+        {
+          "rule_id": "DEEP_NESTING",
+          "target_file": "shop.py",
+          "expected_severity": "high",
+          "detected": true,
+          "detected_file": "shop.py",
+          "detected_line": 38,
+          "confidence": "Measured"
+        },
+        {
+          "rule_id": "MAGIC_NUMBER",
+          "target_file": "shop.py",
+          "expected_severity": "medium",
+          "detected": true,
+          "detected_file": "shop.py",
+          "detected_line": 373,
+          "confidence": "Heuristic"
+        },
+        {
+          "rule_id": "COMPLEX_CONDITIONAL",
+          "target_file": "shop.py",
+          "expected_severity": "medium",
+          "detected": true,
+          "detected_file": "shop.py",
+          "detected_line": 261,
+          "confidence": "Measured"
+        },
+        {
+          "rule_id": "DUPLICATE_CODE",
+          "target_file": "utils.py",
+          "expected_severity": "medium",
+          "detected": true,
+          "detected_file": "utils.py",
+          "detected_line": 113,
+          "confidence": "Measured"
+        },
+        {
+          "rule_id": "BROAD_EXCEPT",
+          "target_file": "utils.py",
+          "expected_severity": "high",
+          "detected": true,
+          "detected_file": "utils.py",
+          "detected_line": 88,
+          "confidence": "Heuristic"
+        },
+        {
+          "rule_id": "GLOBAL_STATE",
+          "target_file": "utils.py",
+          "expected_severity": "high",
+          "detected": true,
+          "detected_file": "utils.py",
+          "detected_line": 290,
+          "confidence": "Heuristic"
+        },
+        {
+          "rule_id": "DEAD_CODE",
+          "target_file": "utils.py",
+          "expected_severity": "low",
+          "detected": true,
+          "detected_file": "utils.py",
+          "detected_line": 255,
+          "confidence": "Heuristic"
+        },
+        {
+          "rule_id": "HARDCODED_SECRET",
+          "target_file": "database.py",
+          "expected_severity": "critical",
+          "detected": true,
+          "detected_file": "database.py",
+          "detected_line": 21,
+          "confidence": "Heuristic"
+        },
+        {
+          "rule_id": "LONG_PARAMETER_LIST",
+          "target_file": "database.py",
+          "expected_severity": "medium",
+          "detected": true,
+          "detected_file": "database.py",
+          "detected_line": 141,
+          "confidence": "Measured"
+        },
+        {
+          "rule_id": "EXCESSIVE_COUPLING",
+          "target_file": "database.py",
+          "expected_severity": "high",
+          "detected": true,
+          "detected_file": "database.py",
+          "detected_line": 1,
+          "confidence": "Measured"
+        }
+      ],
+      "elapsed_ms": 172.47,
+      "true_positives": 12,
+      "false_negatives": 0,
+      "recall": 1.0
+    },
+    {
+      "sample": "legacy_cart_js",
+      "language": "javascript",
+      "total_files": 4,
+      "total_lines": 1036,
+      "health_score": 0.0,
+      "health_grade": "F",
+      "tech_debt_hours": 62.2,
+      "total_detected": 108,
+      "ground_truth_count": 11,
+      "matches": [
+        {
+          "rule_id": "GOD_CLASS",
+          "target_file": "cart.js",
+          "expected_severity": "critical",
+          "detected": true,
+          "detected_file": "cart.js",
+          "detected_line": 14,
+          "confidence": "Measured"
+        },
+        {
+          "rule_id": "LONG_METHOD",
+          "target_file": "cart.js",
+          "expected_severity": "high",
+          "detected": true,
+          "detected_file": "cart.js",
+          "detected_line": 36,
+          "confidence": "Measured"
+        },
+        {
+          "rule_id": "DEEP_NESTING",
+          "target_file": "cart.js",
+          "expected_severity": "high",
+          "detected": true,
+          "detected_file": "cart.js",
+          "detected_line": 36,
+          "confidence": "Measured"
+        },
+        {
+          "rule_id": "MAGIC_NUMBER",
+          "target_file": "cart.js",
+          "expected_severity": "medium",
+          "detected": true,
+          "detected_file": "cart.js",
+          "detected_line": 6,
+          "confidence": "Heuristic"
+        },
+        {
+          "rule_id": "COMPLEX_CONDITIONAL",
+          "target_file": "checkout.js",
+          "expected_severity": "medium",
+          "detected": true,
+          "detected_file": "checkout.js",
+          "detected_line": 27,
+          "confidence": "Measured"
+        },
+        {
+          "rule_id": "DUPLICATE_CODE",
+          "target_file": "checkout.js",
+          "expected_severity": "medium",
+          "detected": true,
+          "detected_file": "checkout.js",
+          "detected_line": 82,
+          "confidence": "Measured"
+        },
+        {
+          "rule_id": "HARDCODED_SECRET",
+          "target_file": "checkout.js",
+          "expected_severity": "critical",
+          "detected": true,
+          "detected_file": "checkout.js",
+          "detected_line": 14,
+          "confidence": "Heuristic"
+        },
+        {
+          "rule_id": "DEAD_CODE",
+          "target_file": "helpers.js",
+          "expected_severity": "low",
+          "detected": true,
+          "detected_file": "helpers.js",
+          "detected_line": 129,
+          "confidence": "Heuristic"
+        },
+        {
+          "rule_id": "BROAD_EXCEPT",
+          "target_file": "helpers.js",
+          "expected_severity": "high",
+          "detected": true,
+          "detected_file": "helpers.js",
+          "detected_line": 69,
+          "confidence": "Heuristic"
+        },
+        {
+          "rule_id": "GLOBAL_STATE",
+          "target_file": "helpers.js",
+          "expected_severity": "high",
+          "detected": true,
+          "detected_file": "helpers.js",
+          "detected_line": 16,
+          "confidence": "Heuristic"
+        },
+        {
+          "rule_id": "LONG_PARAMETER_LIST",
+          "target_file": "helpers.js",
+          "expected_severity": "medium",
+          "detected": true,
+          "detected_file": "checkout.js",
+          "detected_line": 22,
+          "confidence": "Measured"
+        }
+      ],
+      "elapsed_ms": 134.38,
+      "true_positives": 11,
+      "false_negatives": 0,
+      "recall": 1.0
+    }
+  ],
+  "clean_fixtures": {
+    "python_clean": {
+      "findings_count": 1,
+      "health_score": 90.0,
+      "health_grade": "A"
+    },
+    "javascript_clean": {
+      "findings_count": 1,
+      "health_score": 90.0,
+      "health_grade": "A"
+    }
+  }
+}

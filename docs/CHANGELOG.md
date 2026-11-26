@@ -2,6 +2,22 @@
 
 All notable changes to RefactorMind AI are documented in this file.
 
+## [Phase 6] — 2026-11-26
+
+### Added
+- **Reproducible Evaluation Harness (`evaluation/run_evaluation.py`)**:
+  - Evaluates detector recall, latency, Code Health Score, and Tech Debt against `samples/legacy_shop_py` (100.0% recall, 12/12, 172.47 ms), `samples/legacy_cart_js` (100.0% recall, 11/11, 134.38 ms), and clean negative fixtures.
+  - Generates structured artifacts: `evaluation/evaluation_results.json` and `docs/EVALUATION_REPORT.md`.
+- **Frontend Unit Test Suite (`Vitest`) & E2E Verification**:
+  - Installed `vitest` and `jsdom`, added `"test": "vitest run"` to `frontend/package.json`.
+  - Created `frontend/src/lib/__tests__/api-client.test.ts` (5 passing tests).
+  - Created `frontend/scripts/verify_phase6.js` for automated browser verification with zero uncaught page errors.
+- **Launch Script Hardening**:
+  - Updated `run.bat` and `run.sh` to launch both the FastAPI backend (`:8000`) and Vite frontend (`:5173`) together.
+- **Final Documentation & Viva Presentation Kit**:
+  - Created `docs/VIVA_GUIDE.md` with 5-minute live demo script, verification table, and top examiner Q&A.
+  - Updated `README.md` with full 6-phase completion status, measured benchmark results, and test commands.
+
 ## [Phase 5] — 2026-11-26
 
 ### Added

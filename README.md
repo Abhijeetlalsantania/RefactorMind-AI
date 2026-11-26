@@ -1,37 +1,37 @@
 # 🧠 RefactorMind AI
 
-> **"Scan. Understand. Fix safely."**
-> A review-first legacy-code analysis and refactoring assistant for developers, students, and engineering leads.
+> **"Scan. Understand. Fix safely."**  
+> A review-first legacy-code analysis and refactoring assistant for developers, students, and engineering leads.  
+> *Prepared for Abhijeet Lalsantania (`2415500011`), Group 194, GLA University.*
 
-RefactorMind AI inspects legacy Python and JavaScript/TypeScript codebases, identifies architectural anti-patterns, translates technical smells into plain English with real-life analogies, proposes non-destructive refactoring diffs, and validates them in an isolated sandbox before any change is accepted.
+RefactorMind AI inspects legacy Python and JavaScript/TypeScript codebases, identifies 12 architectural anti-patterns with **Measured vs. Heuristic** confidence labels, translates technical smells into plain English with real-life analogies, proposes minimal single-file unified diffs, and validates them in an isolated sandbox before any change is accepted.
 
 ---
 
-## ⚡ Quick Start
+## ⚡ Quick Start (Full Stack)
 
 ### Prerequisites
 - **Node.js**: v18+ (tested on Node.js v26.13.0 LTS)
-- **npm**: v9+ (or pnpm/yarn)
-- **Python**: 3.11+ (for backend and evaluation suite)
+- **npm**: v9+
+- **Python**: 3.11+ (tested on Python 3.13.1)
 
-### 1. Launch Frontend (Phase 1)
+### One-Click Launch (Backend + Frontend)
+- **Windows**: `.\run.bat` (launches FastAPI on `:8000` and Vite on `:5173`)
+- **Linux / macOS**: `./run.sh`
+
+Or manually:
 ```bash
-# Clone or navigate to the repository
-cd refactormind/frontend
+# Terminal 1: Backend (from repo root)
+.venv\Scripts\python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 
-# Install dependencies (if not already installed)
+# Terminal 2: Frontend
+cd frontend
 npm install
-
-# Start Vite development server
 npm run dev
 ```
 
-The application will be live at:
-👉 **`http://localhost:5173`**
-
-Or simply run:
-- **Windows**: `run.bat`
-- **Linux / macOS**: `./run.sh`
+- **Frontend UI:** `http://localhost:5173`
+- **FastAPI Swagger Docs:** `http://localhost:8000/docs`
 
 ---
 
@@ -41,60 +41,48 @@ Or simply run:
 |---|---|---|
 | `/` | **Landing Page** | Animated 6-step pipeline hero, feature grid, and quick links |
 | `/app` | **Dashboard** | Scanned codebases, health scores, and **Top 5 Quick Wins** |
-| `/app/new` | **New Scan** | 3-step intake: ZIP upload, GitHub URL, Quick Snippet, or Sample Projects |
-| `/app/runs/run-101` | **Analysis Results** | Interactive findings list, severity filters, and Monaco code inspector |
-| `/app/suggestions/find-1` | **Diff Review** | Side-by-side Monaco diff, sandboxed compiler check, Accept/Reject/Undo |
-| `/app/learn` | **Learn Center** | Anti-pattern guide with "What is it?", "Why it hurts", and Before/After code |
-| `/app/audit` | **Audit Trail** | Tamper-evident record of all analysis runs and developer decisions |
-| `/app/settings` | **Settings** | Offline Demo vs Gemini API provider toggle, detector thresholds |
-| `/architecture` | **Architecture Viva** | Interactive pipeline diagram and module blueprint for evaluators |
+| `/app/new` | **New Scan** | 4 intake options: Sample Projects, ZIP upload, GitHub URL, or Quick Snippet |
+| `/app/runs/:id` | **Analysis Results** | Score ring, Severity Donut, Hotspot Map, Coupling Graph, Monaco AST inspector, & Reports |
+| `/app/suggestions/:id` | **Diff Review** | Side-by-side Monaco diff, Beginner Mode analogies, sandbox validation, Accept/Reject/Undo |
+| `/app/projects/:id/history` | **Run History** | Recharts Health/Debt trend chart and Baseline vs. Target run comparison |
+| `/app/learn` | **Learn Center** | All 12 anti-patterns with analogies, glossary tooltips, and Before/After code |
+| `/app/audit` | **Audit Trail** | Tamper-evident record of all scans and developer decisions with CSV export |
+| `/app/settings` | **Settings** | Offline Demo vs. Gemini API toggle, detector thresholds, and glob exclusions |
+| `/architecture` | **Architecture Viva** | Interactive 6-stage pipeline blueprint, examiner Q&A, and literature citations |
 
 ---
 
-## 💎 Design System & Tokens
+## 🧪 Testing & Benchmark Evaluation
 
-RefactorMind utilizes a single source of truth for all styling:
-- **`frontend/src/styles/tokens.css`**
-- **Dark Mode Primary Palette**: `#0B1020` (Background), `#111827` (Surface), `#1A2236` (Elevated), `#263049` (Border), `#E6EAF2` (Text)
-- **Brand Gradient**: Indigo (`#6366F1`) to Teal (`#2DD4BF`)
-- **Semantic Severity**:
-  - `Critical`: `#F43F5E`
-  - `High`: `#FB923C`
-  - `Medium`: `#FACC15`
-  - `Low`: `#38BDF8`
-  - `Info`: `#94A3B8`
-- **Typography**: Inter (UI) & JetBrains Mono (Code)
-- **Accessibility**: Strict compliance with `prefers-reduced-motion` and WCAG AA contrast.
+| Suite | Command | Coverage |
+|---|---|---|
+| **Backend Pytest** | `.\.venv\Scripts\pytest backend/tests -v` | **37 tests**: 12 detectors, 5 intake security, BB-01..BB-10, WB-01..WB-10 |
+| **Frontend Vitest** | `cd frontend && npm test` | Utility and API client unit tests |
+| **Production Build** | `cd frontend && npm run build` | TypeScript check (`tsc -b`) + Vite bundle |
+| **Benchmark Harness** | `.\.venv\Scripts\python evaluation/run_evaluation.py` | Reproducible recall/latency on `samples/` -> [`docs/EVALUATION_REPORT.md`](docs/EVALUATION_REPORT.md) |
+
+### Measured Benchmark Results (`evaluation/run_evaluation.py`)
+| Benchmark | Language | LOC | Planted Issues | Recall | Latency |
+|---|---|---:|---:|---:|---:|
+| `samples/legacy_shop_py` | Python | 1,358 | 12 | **100.0% (12/12)** | 172.47 ms |
+| `samples/legacy_cart_js` | JavaScript | 1,036 | 11 | **100.0% (11/11)** | 134.38 ms |
 
 ---
 
-## 📦 Planted Sample Codebases
+## 💎 Design System & Safety Guarantees
 
-RefactorMind includes two intentionally messy legacy codebases with ground truth benchmark annotations:
-
-1. **`samples/legacy_shop_py/`** (Python, 1,217 LOC)
-   - `shop.py`: 600-line God Class `ShopManager`, 334-line `process_order`, 5-level deep nesting, magic numbers.
-   - `utils.py`: 82% duplicate validation functions, broad `except: pass`, shared global mutable config dict.
-   - `database.py`: Hardcoded database password & API token, 9-parameter functions, tight circular coupling.
-   - `labels.json`: Ground truth dataset for detector evaluation.
-
-2. **`samples/legacy_cart_js/`** (JavaScript, 904 LOC)
-   - `cart.js`: Monolithic `CartManager`, 160-line `calculateTotal`, magic numbers.
-   - `checkout.js`: 5-condition boolean ternaries, duplicate shipping calculations, hardcoded API key.
-   - `helpers.js`: Empty catch suppression, dead code formatters, mutable `window.appConfig`.
-   - `labels.json`: Ground truth dataset.
-
-Run benchmark evaluation:
-```bash
-python evaluation/run_evaluation.py
-```
+- **Design Tokens:** Single source of truth in `frontend/src/styles/tokens.css` with dark/light themes, `:focus-visible` rings, and `prefers-reduced-motion` support.
+- **Review-First Safety:** Never auto-applies patches. Backups are created before any write, and Undo restores the exact original file.
+- **Truthfulness Rule:** Never fabricates test results; repositories without tests report `Validation limited`.
+- **Prompt & Secret Security:** Redacts passwords, AWS, Stripe, and GitHub tokens before AI calls; wraps repository code in untrusted-data delimiters; validates JSON schema and single-file patch scope.
 
 ---
 
 ## 📋 Phase Roadmap
 
-- [x] **Phase 1: Project Scaffold, Design Tokens, Base UI Kit, and Prototype Navigation**
-- [ ] **Phase 2: FastAPI Backend, SQLite Models, Ingestion & Snapshot Manifests**
-- [ ] **Phase 3: Deterministic AST Metrics Engine & 12 Anti-Pattern Detectors**
-- [ ] **Phase 4: AI Explainability Layer (Gemini API & Offline Demo Provider)**
-- [ ] **Phase 5: Sandbox Validation Harness, Reports Export & Final Polish**
+- [x] **Phase 1:** Project Scaffold, Design Tokens, Base UI Kit, and Prototype Navigation
+- [x] **Phase 2:** FastAPI Backend, SQLite Models, Ingestion, AST Metrics & 12 Detectors
+- [x] **Phase 3:** Live API Integration, Visual Insights, Monaco Inspector & Polling
+- [x] **Phase 4:** AI Layer (Gemini & Offline Demo), Secret Redaction, Sandboxed Validation & Undo
+- [x] **Phase 5:** Run History & Comparison, HTML/CSV/JSON Reports, Learn Center, Audit, Tour & Presentation Mode
+- [x] **Phase 6:** Reproducible Evaluation Harness, Frontend Vitest Suite, Launch Hardening & Viva Kit
