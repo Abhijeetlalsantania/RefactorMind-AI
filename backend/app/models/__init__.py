@@ -124,6 +124,8 @@ class Suggestion(Base):
     rationale = Column(Text, nullable=False)
     risks = Column(Text, nullable=False)
     unified_diff = Column(Text, nullable=True)
+    analogy = Column(Text, nullable=True)
+    modified_code = Column(Text, nullable=True)
     status = Column(String, default="UNVERIFIED")  # UNVERIFIED, ACCEPTED, REJECTED, DEFERRED
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 

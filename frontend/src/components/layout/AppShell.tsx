@@ -1,32 +1,63 @@
 import { useState, useEffect } from "react"
-import { Outlet } from "react-router-dom"
+import { Outlet, useNavigate } from "react-router-dom"
 import { Sidebar } from "./Sidebar"
 import { Topbar } from "./Topbar"
 import { CommandPalette } from "./CommandPalette"
+import { OnboardingTour } from "./OnboardingTour"
+import { KeyboardShortcutsModal } from "./KeyboardShortcutsModal"
 import { Drawer, DrawerContent } from "@/components/ui/Drawer"
 import { useMediaQuery } from "@/hooks/useMediaQuery"
 import { cn } from "@/lib/utils"
 
 export function AppShell() {
+  const navigate = useNavigate()
   const isMobile = useMediaQuery("(max-width: 768px)")
   const [collapsed, setCollapsed] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const [presentationMode, setPresentationMode] = useState(false)
+  const [tourOpen, setTourOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
 
-  // Listen for 'P' key to toggle Presentation Mode
+  // Listen for global keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (
-        (e.key === "p" || e.key === "P") &&
-        !["INPUT", "TEXTAREA"].includes((e.target as HTMLElement)?.tagName)
-      ) {
-        setPresentationMode(prev => !prev)
+      // Ignore if active element is input or textarea
+      const target = e.target as HTMLElement
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName) || target?.isContentEditable) {
+        return
+      }
+
+      // 'P' -> Toggle presentation mode
+      if (e.key === "p" || e.key === "P") {
+        setPresentationMode((prev) => !prev)
+      }
+
+      // '?' -> Toggle shortcuts modal
+      if (e.key === "?" || (e.key === "/" && e.shiftKey)) {
+        e.preventDefault()
+        setShortcutsOpen((prev) => !prev)
+      }
+
+      // Direct page navigation hotkeys (without modifiers)
+      if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (e.key === "d" || e.key === "D") {
+          navigate("/app")
+        } else if (e.key === "n" || e.key === "N") {
+          navigate("/app/new")
+        } else if (e.key === "l" || e.key === "L") {
+          navigate("/app/learn")
+        } else if (e.key === "a" || e.key === "A") {
+          navigate("/app/audit")
+        } else if (e.key === "s" || e.key === "S") {
+          navigate("/app/settings")
+        }
       }
     }
+
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [])
+  }, [navigate])
 
   return (
     <div
@@ -39,7 +70,7 @@ export function AppShell() {
       {!isMobile && !presentationMode && (
         <Sidebar
           collapsed={collapsed}
-          onToggleCollapse={() => setCollapsed(prev => !prev)}
+          onToggleCollapse={() => setCollapsed((prev) => !prev)}
         />
       )}
 
@@ -62,7 +93,9 @@ export function AppShell() {
             onOpenCommandPalette={() => setCommandPaletteOpen(true)}
             onToggleMobileMenu={isMobile ? () => setMobileMenuOpen(true) : undefined}
             isPresentationMode={presentationMode}
-            onTogglePresentationMode={() => setPresentationMode(prev => !prev)}
+            onTogglePresentationMode={() => setPresentationMode((prev) => !prev)}
+            onOpenTour={() => setTourOpen(true)}
+            onOpenShortcuts={() => setShortcutsOpen(true)}
           />
         )}
 
@@ -71,10 +104,20 @@ export function AppShell() {
         </main>
       </div>
 
-      {/* Global Command Palette */}
+      {/* Global Modals */}
       <CommandPalette
         open={commandPaletteOpen}
         onOpenChange={setCommandPaletteOpen}
+      />
+
+      <OnboardingTour
+        forceOpen={tourOpen}
+        onClose={() => setTourOpen(false)}
+      />
+
+      <KeyboardShortcutsModal
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
       />
     </div>
   )

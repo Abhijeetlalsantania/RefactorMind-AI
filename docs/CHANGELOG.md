@@ -2,6 +2,61 @@
 
 All notable changes to RefactorMind AI are documented in this file.
 
+## [Phase 5] — 2026-11-26
+
+### Added
+- **Run History & Health Progression Trends**:
+  - Connected `HistoryPage.tsx` to the real `/api/projects/{id}/history` endpoint.
+  - Interactive Recharts LineChart displaying chronological Code Health Score (0-100) and Tech Debt (hours) progression across snapshots.
+  - Interactive Run Comparison engine wired to `/api/analysis-runs/compare`, calculating health deltas, resolved code smells, and new issues between baseline and target runs.
+- **Executive Report Exporters & Print-to-PDF**:
+  - Implemented `/api/analysis-runs/{run_id}/report` supporting JSON, CSV, and printable HTML formats.
+  - Printable HTML report styled with `@page { size: A4 landscape; }`, metric cards, student/viva attribution badge, and one-click `window.print()` trigger.
+  - One-click report download triggers on `ResultsPage.tsx` and `HistoryPage.tsx`.
+- **Anti-Pattern Knowledge Base & Pedagogy**:
+  - Built comprehensive `LearnPage.tsx` covering all 12 planted legacy code smells.
+  - Interactive technical glossary tooltips explaining Cyclomatic Complexity, Cognitive Complexity, Guard Clauses, Single Responsibility, and Truthful Validation.
+  - Before vs. After refactoring diff panels and beginner-first real-world analogies.
+- **Engine Settings & Workspace Configuration**:
+  - Built `SettingsPage.tsx` supporting AI provider switching (Google Gemini API vs. zero-network Offline Demo Provider).
+  - Configurable AST detector thresholds for Long Method lines, Cyclomatic Complexity, Nesting Depth, Long Parameter List, and Coupling fan-out.
+  - Repository exclusion pattern manager (glob filters for `node_modules/**`, `.git/**`, `venv/**`, etc.).
+  - Privacy safeguards (mandatory token redaction, local sandbox timeouts).
+- **Security & Decision Audit Log**:
+  - Built `AuditPage.tsx` wired to `/api/audit` recording all scans, AI proposals, patch reviews, and sandbox executions.
+  - Search filter by action, operator, and keyword, with detailed JSON payload inspector.
+  - One-click Audit Trail CSV export.
+- **Interactive Onboarding Tour & Keyboard Shortcuts**:
+  - Created `OnboardingTour.tsx` introducing Review-First Safety, Multi-Intake, 12 Detectors, and Presentation Mode.
+  - Created `KeyboardShortcutsModal.tsx` triggerable via `?` (Shift + /), documenting hotkeys (`P`, `Ctrl+K`, `?`, `D`, `N`, `L`, `A`, `S`, `Esc`).
+  - Added global single-key navigation across the app shell.
+- **Presentation Mode & Architecture Viva Blueprint**:
+  - Press `P` toggles Presentation Mode: larger typography, hidden distraction chrome, and high-contrast presentation mode for academic evaluations.
+  - Created interactive 6-stage execution pipeline on `/architecture` with animated nodes, examiner defense notes, theoretical foundations (McCabe, Fowler, Martin, Campbell), and viva FAQ accordion.
+- **Visual Polish & Accessibility**:
+  - Keyboard focus rings (`:focus-visible`) across all interactive buttons, cards, and inputs.
+  - Support for `prefers-reduced-motion` and dark/light theme tokens.
+- **Testing & Verification**:
+  - 37 passing pytest tests across detectors, intake security, blackbox cases (BB-01 to BB-10), and whitebox cases (WB-01 to WB-10).
+  - Automated browser verification script `verify_phase5.js` capturing 9 live verification screenshots.
+
+## [Phase 4] — 2026-11-26
+
+### Added
+- **AI Refactoring Layer**:
+  - Abstract AI provider interface (`BaseAIProvider`, `AIProposal`).
+  - Offline Demo Provider (`offline_provider.py`) with deterministic unified diffs, remediation steps, and real-world beginner analogies for all 12 smells.
+  - Google Gemini API provider (`gemini_provider.py`) with automatic fallback to offline demo.
+- **Safety, Redaction & Sandbox Validation**:
+  - Secret redaction engine (`redaction.py`) masking passwords, Stripe keys, GitHub tokens, AWS keys, and high-entropy bearer tokens before AI transmission.
+  - Prompt injection containment delimiters (`<<<UNTRUSTED_CODE_DATA_START>>>`).
+  - Strict JSON schema validation (`validators.py`) and patch scope validator ensuring diffs only touch target files.
+  - Sandboxed validation runner (`runner.py`) running `py_compile` / `node --check` with 10s process timeouts.
+  - Truthfulness Rule: returns `outcome: "limited"` when no test suite is configured, never fabricating false passes.
+  - Immutable file backup snapshot and atomic Undo engine (`restore_file_from_backup`).
+- **White-Box Test Suite (WB-01 to WB-10)**:
+  - 10 automated pytest tests in `backend/tests/test_whitebox.py`.
+
 ## [Phase 3] — 2026-10-31
 
 ### Added

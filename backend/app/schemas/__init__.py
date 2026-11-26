@@ -69,6 +69,8 @@ class SuggestionResponse(BaseModel):
     rationale: str
     risks: str
     unified_diff: Optional[str] = None
+    analogy: Optional[str] = None
+    modified_code: Optional[str] = None
     status: str
     created_at: datetime
 

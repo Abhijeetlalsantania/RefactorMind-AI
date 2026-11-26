@@ -265,11 +265,50 @@ export const apiClient = {
     return res.json();
   },
 
-  // History & Reports
+  // History, Comparison & Reports
   async getProjectHistory(projectId: string): Promise<AnalysisRun[]> {
     const res = await fetch(`${API_BASE_URL}/projects/${projectId}/history`);
     if (!res.ok) throw new Error('Failed to fetch project history');
     return res.json();
+  },
+
+  async compareRuns(baseRunId: string, targetRunId: string): Promise<{
+    base_run: any;
+    target_run: any;
+    metrics_delta: {
+      health_score_delta: number;
+      tech_debt_hours_delta: number;
+      resolved_count: number;
+      new_count: number;
+      persisting_count: number;
+    };
+    resolved_findings: any[];
+    new_findings: any[];
+  }> {
+    const res = await fetch(`${API_BASE_URL}/analysis-runs/compare?base_run_id=${baseRunId}&target_run_id=${targetRunId}`);
+    if (!res.ok) throw new Error('Failed to compare runs');
+    return res.json();
+  },
+
+  getRunReportUrl(runId: string, format: 'json' | 'csv' | 'html'): string {
+    return `${API_BASE_URL}/analysis-runs/${runId}/report?format=${format}`;
+  },
+
+  async downloadRunReport(runId: string, format: 'csv' | 'html' | 'json'): Promise<void> {
+    const url = this.getRunReportUrl(runId, format);
+    if (format === 'html') {
+      window.open(url, '_blank');
+      return;
+    }
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Failed to download ${format} report`);
+    const blob = await res.blob();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `refactormind-run-${runId.slice(0, 8)}.${format}`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   },
 
   async getAuditTrail(): Promise<AuditEvent[]> {

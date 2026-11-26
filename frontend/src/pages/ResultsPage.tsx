@@ -765,7 +765,7 @@ export function ResultsPage() {
 
             <div className="grid sm:grid-cols-3 gap-4">
               <a
-                href={`/api/projects/${run.project_id}/reports/latest?format=html`}
+                href={`/api/analysis-runs/${run.id}/report?format=html`}
                 target="_blank"
                 rel="noreferrer"
                 className="p-5 rounded-app border border-token bg-[var(--bg-surface)] hover:border-[var(--brand-indigo)] transition-all text-center space-y-3 block"
@@ -783,8 +783,8 @@ export function ResultsPage() {
               </a>
 
               <a
-                href={`/api/projects/${run.project_id}/reports/latest?format=csv`}
-                download="refactormind_findings.csv"
+                href={`/api/analysis-runs/${run.id}/report?format=csv`}
+                download={`refactormind_findings_${run.id.slice(0, 8)}.csv`}
                 className="p-5 rounded-app border border-token bg-[var(--bg-surface)] hover:border-[var(--brand-teal)] transition-all text-center space-y-3 block"
               >
                 <div className="h-10 w-10 rounded-full bg-[var(--brand-glow)] text-[var(--brand-teal)] flex items-center justify-center mx-auto">
@@ -800,7 +800,7 @@ export function ResultsPage() {
               </a>
 
               <a
-                href={`/api/projects/${run.project_id}/reports/latest?format=json`}
+                href={`/api/analysis-runs/${run.id}/report?format=json`}
                 target="_blank"
                 rel="noreferrer"
                 className="p-5 rounded-app border border-token bg-[var(--bg-surface)] hover:border-[var(--brand-indigo)] transition-all text-center space-y-3 block"

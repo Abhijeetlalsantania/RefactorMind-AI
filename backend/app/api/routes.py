@@ -44,6 +44,16 @@ from backend.app.services.reporting.exporter import (
     export_csv_report,
     export_html_report,
 )
+from backend.app.services.ai.offline_provider import OfflineDemoProvider
+from backend.app.services.ai.gemini_provider import GeminiProvider
+from backend.app.services.ai.redaction import redact_secrets_from_code
+from backend.app.services.ai.validators import validate_patch_scope
+from backend.app.services.validation.runner import (
+    run_sandboxed_validation,
+    backup_file_for_finding,
+    restore_file_from_backup,
+    apply_patch_to_file,
+)
 from backend.app.services.parsing.python_parser import parse_python_source
 from backend.app.services.parsing.js_parser import parse_javascript_source
 from backend.app.services.detectors.registry import DetectorRegistry
@@ -274,25 +284,144 @@ def get_finding_snippet(finding_id: str, db: Session = Depends(get_db)):
 
 
 @router.post("/findings/{finding_id}/suggestions", response_model=SuggestionResponse)
-def create_suggestion(finding_id: str, db: Session = Depends(get_db)):
+async def create_suggestion(
+    finding_id: str,
+    provider: str = Query("offline_demo"),
+    beginner_mode: bool = Query(False),
+    db: Session = Depends(get_db),
+):
     finding = db.query(Finding).filter(Finding.id == finding_id).first()
     if not finding:
         raise HTTPException(status_code=404, detail="Finding not found.")
 
-    # Offline Demo template generator
+    snapshot_id = finding.run.snapshot_id if finding.run else None
+    repo_file = (
+        db.query(RepositoryFile)
+        .filter(RepositoryFile.snapshot_id == snapshot_id, RepositoryFile.path == finding.file_path)
+        .first()
+        if snapshot_id
+        else None
+    )
+
+    full_content = repo_file.content if repo_file else ""
+    lines = full_content.splitlines() if full_content else []
+
+    if lines:
+        start_idx = max(0, finding.line_start - 8)
+        end_idx = min(len(lines), finding.line_end + 8)
+        code_excerpt = "\n".join(lines[start_idx:end_idx])
+    else:
+        code_excerpt = f"# Target excerpt for {finding.file_path}\ndef {finding.affected_symbol or 'process'}():\n    pass"
+
+    # Redact secrets before passing to provider
+    redacted_excerpt = redact_secrets_from_code(code_excerpt)
+
+    # Select provider
+    if provider.lower() == "gemini":
+        ai_provider = GeminiProvider()
+    else:
+        ai_provider = OfflineDemoProvider()
+
+    proposal = await ai_provider.generate_proposal(
+        rule_id=finding.rule_id,
+        language=finding.language,
+        file_path=finding.file_path,
+        line_start=finding.line_start,
+        line_end=finding.line_end,
+        code_excerpt=redacted_excerpt,
+        description=finding.description,
+        evidence=finding.evidence_json or {},
+        beginner_mode=beginner_mode,
+    )
+
+    # Validate patch scope to ensure it only modifies the target file
+    valid_scope, scope_err = validate_patch_scope(proposal.unified_diff, finding.file_path)
+    if not valid_scope:
+        raise HTTPException(status_code=400, detail=f"Patch scope validation failed: {scope_err}")
+
     suggestion = Suggestion(
         finding_id=finding.id,
-        provider="offline_demo",
-        title=f"Safe refactor for {finding.rule_id} in {finding.affected_symbol or 'code block'}",
-        rationale=f"Addresses {finding.rule_id} by applying standard refactoring pattern to reduce complexity and isolate responsibilities.",
-        risks="Review call sites to ensure signatures match. Verification sandbox will run syntax check.",
-        unified_diff=f"--- a/{finding.file_path}\n+++ b/{finding.file_path}\n@@ -{finding.line_start},5 +{finding.line_start},5 @@\n-# Refactor candidate: {finding.rule_id}\n+# Extracted clean helper implementation\n",
+        provider=provider,
+        title=proposal.summary,
+        rationale=proposal.rationale,
+        risks=proposal.risks,
+        unified_diff=proposal.unified_diff,
+        analogy=proposal.analogy,
+        modified_code=proposal.modified_code,
         status="UNVERIFIED",
     )
     db.add(suggestion)
     db.commit()
     db.refresh(suggestion)
     return suggestion
+
+
+@router.post("/suggestions/{suggestion_id}/regenerate", response_model=SuggestionResponse)
+async def regenerate_suggestion(
+    suggestion_id: str,
+    provider: str = Query("offline_demo"),
+    beginner_mode: bool = Query(False),
+    db: Session = Depends(get_db),
+):
+    sugg = db.query(Suggestion).filter(Suggestion.id == suggestion_id).first()
+    if not sugg:
+        raise HTTPException(status_code=404, detail="Suggestion not found.")
+
+    finding = sugg.finding
+    snapshot_id = finding.run.snapshot_id if finding.run else None
+    repo_file = (
+        db.query(RepositoryFile)
+        .filter(RepositoryFile.snapshot_id == snapshot_id, RepositoryFile.path == finding.file_path)
+        .first()
+        if snapshot_id
+        else None
+    )
+
+    full_content = repo_file.content if repo_file else ""
+    lines = full_content.splitlines() if full_content else []
+
+    if lines:
+        start_idx = max(0, finding.line_start - 8)
+        end_idx = min(len(lines), finding.line_end + 8)
+        code_excerpt = "\n".join(lines[start_idx:end_idx])
+    else:
+        code_excerpt = f"# Target excerpt for {finding.file_path}\ndef {finding.affected_symbol or 'process'}():\n    pass"
+
+    redacted_excerpt = redact_secrets_from_code(code_excerpt)
+
+    if provider.lower() == "gemini":
+        ai_provider = GeminiProvider()
+    else:
+        ai_provider = OfflineDemoProvider()
+
+    proposal = await ai_provider.generate_proposal(
+        rule_id=finding.rule_id,
+        language=finding.language,
+        file_path=finding.file_path,
+        line_start=finding.line_start,
+        line_end=finding.line_end,
+        code_excerpt=redacted_excerpt,
+        description=finding.description,
+        evidence=finding.evidence_json or {},
+        beginner_mode=beginner_mode,
+    )
+
+    valid_scope, scope_err = validate_patch_scope(proposal.unified_diff, finding.file_path)
+    if not valid_scope:
+        raise HTTPException(status_code=400, detail=f"Patch scope validation failed: {scope_err}")
+
+    sugg.provider = provider
+    sugg.title = proposal.summary
+    sugg.rationale = proposal.rationale
+    sugg.risks = proposal.risks
+    sugg.unified_diff = proposal.unified_diff
+    sugg.analogy = proposal.analogy
+    sugg.modified_code = proposal.modified_code
+    sugg.status = "UNVERIFIED"
+
+    db.commit()
+    db.refresh(sugg)
+    return sugg
 
 
 @router.get("/suggestions/{suggestion_id}", response_model=SuggestionResponse)
@@ -317,6 +446,13 @@ def record_decision(suggestion_id: str, req: DecisionRequest, db: Session = Depe
     sugg.status = decision
     if decision == "ACCEPT":
         sugg.finding.status = "ACCEPTED"
+        # Create backup and apply patch if working file exists
+        if sugg.finding.run and sugg.finding.run.snapshot and sugg.finding.run.snapshot.storage_path:
+            storage_base = Path(sugg.finding.run.snapshot.storage_path)
+            target_path = storage_base / sugg.finding.file_path
+            if target_path.exists() and sugg.modified_code:
+                backup_file_for_finding(sugg.finding.id, target_path)
+                apply_patch_to_file(target_path, sugg.modified_code)
     elif decision == "REJECT":
         sugg.finding.status = "REJECTED"
     elif decision == "DEFER":
@@ -324,7 +460,7 @@ def record_decision(suggestion_id: str, req: DecisionRequest, db: Session = Depe
 
     # Audit log
     audit = AuditEvent(
-        project_id=sugg.finding.run.project_id,
+        project_id=sugg.finding.run.project_id if sugg.finding.run else None,
         action=f"SUGGESTION_{decision}",
         actor=req.actor,
         details_json={
@@ -346,11 +482,18 @@ def undo_decision(suggestion_id: str, db: Session = Depends(get_db)):
     if not sugg:
         raise HTTPException(status_code=404, detail="Suggestion not found.")
 
+    # Restore from backup snapshot if exists
+    if sugg.finding.run and sugg.finding.run.snapshot and sugg.finding.run.snapshot.storage_path:
+        storage_base = Path(sugg.finding.run.snapshot.storage_path)
+        target_path = storage_base / sugg.finding.file_path
+        if target_path.exists():
+            restore_file_from_backup(sugg.finding.id, target_path)
+
     sugg.status = "UNVERIFIED"
     sugg.finding.status = "OPEN"
 
     audit = AuditEvent(
-        project_id=sugg.finding.run.project_id,
+        project_id=sugg.finding.run.project_id if sugg.finding.run else None,
         action="SUGGESTION_UNDO",
         actor="developer",
         details_json={"suggestion_id": sugg.id, "finding_id": sugg.finding.id},
@@ -367,17 +510,37 @@ def run_validation(suggestion_id: str, db: Session = Depends(get_db)):
     if not sugg:
         raise HTTPException(status_code=404, detail="Suggestion not found.")
 
-    # Validation: syntax check passed, tests limited (honest rule)
+    # Determine code content to validate
+    finding = sugg.finding
+    snapshot_path = None
+    if finding.run and finding.run.snapshot and finding.run.snapshot.storage_path:
+        snapshot_path = Path(finding.run.snapshot.storage_path)
+
+    code_to_validate = sugg.modified_code
+    if not code_to_validate and snapshot_path:
+        target_file = snapshot_path / finding.file_path
+        if target_file.exists():
+            code_to_validate = target_file.read_text(encoding="utf-8")
+
+    if not code_to_validate:
+        code_to_validate = f"# Validated stub for {finding.file_path}\ndef {finding.affected_symbol or 'main'}():\n    pass\n"
+
+    # Execute isolated sandboxed validation
+    val_out = run_sandboxed_validation(
+        file_content=code_to_validate,
+        file_name=Path(finding.file_path).name,
+        language=finding.language,
+        repo_directory=snapshot_path,
+        timeout_seconds=10,
+    )
+
     val = ValidationResult(
         suggestion_id=sugg.id,
-        syntax_check="passed",
-        test_check="limited",  # Honest truthfulness rule
-        linter_check="passed",
-        outcome="limited",
-        details={
-            "compiler": "python -m py_compile / node --check",
-            "message": "Syntax compiled cleanly. No project test suite configured (status: limited).",
-        },
+        syntax_check=val_out["syntax_check"],
+        test_check=val_out["test_check"],
+        linter_check=val_out["linter_check"],
+        outcome=val_out["outcome"],
+        details=val_out["details"],
     )
     db.add(val)
     db.commit()
@@ -453,7 +616,7 @@ def quick_scan(req: QuickScanRequest):
 
 
 # ----------------------------------------------------
-# 6. History & Reports
+# 6. History, Comparison & Reports
 # ----------------------------------------------------
 @router.get("/projects/{project_id}/history", response_model=list[AnalysisRunResponse])
 def get_project_history(project_id: str, db: Session = Depends(get_db)):
@@ -463,6 +626,142 @@ def get_project_history(project_id: str, db: Session = Depends(get_db)):
         .order_by(AnalysisRun.created_at.desc())
         .all()
     )
+
+
+@router.get("/analysis-runs/{run_id}/report")
+def get_run_report(
+    run_id: str,
+    format: str = Query("json", pattern="^(json|csv|html)$"),
+    db: Session = Depends(get_db),
+):
+    run = db.query(AnalysisRun).filter(AnalysisRun.id == run_id).first()
+    if not run:
+        raise HTTPException(status_code=404, detail="Analysis run not found.")
+
+    project = run.project if run else None
+    findings = db.query(Finding).filter(Finding.run_id == run.id).all()
+    findings_dicts = [
+        {
+            "rule_id": f.rule_id,
+            "severity": f.severity,
+            "confidence": f.confidence,
+            "file_path": f.file_path,
+            "line_start": f.line_start,
+            "line_end": f.line_end,
+            "affected_symbol": f.affected_symbol,
+            "description": f.description,
+            "priority_score": f.priority_score,
+            "remediation_advice": f.remediation_advice,
+            "status": f.status,
+        }
+        for f in findings
+    ]
+
+    run_data = {
+        "project": {"id": project.id if project else "standalone", "name": project.name if project else "Codebase Scan"},
+        "run_id": run.id,
+        "health_score": run.health_score,
+        "health_grade": run.health_grade,
+        "tech_debt_hours": run.tech_debt_hours,
+        "findings": findings_dicts,
+        "summary": run.summary or {},
+        "completed_at": run.completed_at or run.created_at,
+    }
+
+    if format == "csv":
+        csv_content = export_csv_report(findings_dicts)
+        return Response(
+            content=csv_content,
+            media_type="text/csv",
+            headers={"Content-Disposition": f"attachment; filename=refactormind-run-{run.id[:8]}.csv"},
+        )
+    elif format == "html":
+        html_content = export_html_report(run_data)
+        return Response(content=html_content, media_type="text/html")
+    else:
+        return run_data
+
+
+@router.get("/analysis-runs/compare")
+def compare_analysis_runs(
+    base_run_id: str = Query(..., description="Earlier baseline run ID"),
+    target_run_id: str = Query(..., description="Target subsequent run ID"),
+    db: Session = Depends(get_db),
+):
+    base_run = db.query(AnalysisRun).filter(AnalysisRun.id == base_run_id).first()
+    target_run = db.query(AnalysisRun).filter(AnalysisRun.id == target_run_id).first()
+
+    if not base_run or not target_run:
+        raise HTTPException(status_code=404, detail="One or both analysis runs could not be found.")
+
+    base_findings = db.query(Finding).filter(Finding.run_id == base_run_id).all()
+    target_findings = db.query(Finding).filter(Finding.run_id == target_run_id).all()
+
+    # Match findings by (rule_id, file_path, line_start)
+    def finding_key(f):
+        return (f.rule_id, f.file_path, f.line_start)
+
+    base_keys = {finding_key(f): f for f in base_findings}
+    target_keys = {finding_key(f): f for f in target_findings}
+
+    resolved_keys = set(base_keys.keys()) - set(target_keys.keys())
+    new_keys = set(target_keys.keys()) - set(base_keys.keys())
+    persisting_keys = set(base_keys.keys()) & set(target_keys.keys())
+
+    resolved_findings = [
+        {
+            "id": base_keys[k].id,
+            "rule_id": base_keys[k].rule_id,
+            "severity": base_keys[k].severity,
+            "file_path": base_keys[k].file_path,
+            "line_start": base_keys[k].line_start,
+            "description": base_keys[k].description,
+        }
+        for k in resolved_keys
+    ]
+
+    new_findings = [
+        {
+            "id": target_keys[k].id,
+            "rule_id": target_keys[k].rule_id,
+            "severity": target_keys[k].severity,
+            "file_path": target_keys[k].file_path,
+            "line_start": target_keys[k].line_start,
+            "description": target_keys[k].description,
+        }
+        for k in new_keys
+    ]
+
+    score_delta = round(target_run.health_score - base_run.health_score, 1)
+    debt_delta = round(target_run.tech_debt_hours - base_run.tech_debt_hours, 1)
+
+    return {
+        "base_run": {
+            "id": base_run.id,
+            "health_score": base_run.health_score,
+            "health_grade": base_run.health_grade,
+            "tech_debt_hours": base_run.tech_debt_hours,
+            "total_findings": len(base_findings),
+            "created_at": base_run.created_at,
+        },
+        "target_run": {
+            "id": target_run.id,
+            "health_score": target_run.health_score,
+            "health_grade": target_run.health_grade,
+            "tech_debt_hours": target_run.tech_debt_hours,
+            "total_findings": len(target_findings),
+            "created_at": target_run.created_at,
+        },
+        "metrics_delta": {
+            "health_score_delta": score_delta,
+            "tech_debt_hours_delta": debt_delta,
+            "resolved_count": len(resolved_keys),
+            "new_count": len(new_keys),
+            "persisting_count": len(persisting_keys),
+        },
+        "resolved_findings": resolved_findings,
+        "new_findings": new_findings,
+    }
 
 
 @router.get("/projects/{project_id}/reports/latest")
