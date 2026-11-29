@@ -44,13 +44,11 @@ import { ScoreRing } from "@/components/ui/ScoreRing"
 import { SeverityBadge } from "@/components/ui/SeverityBadge"
 import { SimpleTooltip } from "@/components/ui/Tooltip"
 import { apiClient, type AnalysisRun, type Finding, type Project } from "@/lib/api-client"
-import { mockRuns, mockProjects, mockFindings } from "@/lib/mock-data"
 import { useTheme } from "@/hooks/useTheme"
 
 export function ResultsPage() {
   const { id } = useParams()
   const { theme } = useTheme()
-  const runId = id || "run-101"
 
   const [run, setRun] = useState<AnalysisRun | null>(null)
   const [project, setProject] = useState<Project | null>(null)
@@ -74,8 +72,21 @@ export function ResultsPage() {
       setIsLoading(true)
       setError(null)
       try {
-        const runData = await apiClient.getAnalysisRun(runId)
+        let runData: AnalysisRun | null = null
+        if (!id || id === "run-101" || id === "latest") {
+          runData = await apiClient.getLatestRun()
+        } else {
+          runData = await apiClient.getAnalysisRun(id)
+        }
+
         if (!isMounted) return
+
+        if (!runData) {
+          setError("No analysis runs available yet. Start a scan to inspect findings.")
+          setRun(null)
+          return
+        }
+
         setRun(runData)
 
         // Fetch project
@@ -85,7 +96,7 @@ export function ResultsPage() {
         }
 
         // Fetch findings
-        const findingsData = await apiClient.getFindings(runId)
+        const findingsData = await apiClient.getFindings(runData.id)
         if (!isMounted) return
         setFindings(findingsData)
         if (findingsData.length > 0) {
@@ -93,48 +104,10 @@ export function ResultsPage() {
           setExpandedFindingId(findingsData[0].id)
         }
       } catch (err: any) {
-        // Fallback to mock data if run ID is a mock ID or backend offline
-        console.warn("Using mock data fallback for results:", err)
+        console.error("Failed to load analysis run from backend:", err)
         if (!isMounted) return
-        setRun({
-          id: runId,
-          project_id: "mock-proj",
-          snapshot_id: "mock-snap",
-          status: "COMPLETED",
-          progress_pct: 100,
-          progress_message: "Mock analysis preview",
-          health_score: mockRuns[0].healthScore,
-          health_grade: mockRuns[0].healthGrade,
-          tech_debt_hours: 14.5,
-          summary: { total_findings: mockFindings.length },
-          created_at: new Date().toISOString(),
-        })
-        setProject({
-          id: "mock-proj",
-          name: mockProjects[0].name,
-          source_type: "sample",
-          created_at: new Date().toISOString(),
-        })
-        const mappedFindings: Finding[] = mockFindings.map((f, i) => ({
-          id: f.id,
-          run_id: runId,
-          rule_id: f.ruleId,
-          language: "python",
-          severity: f.severity as any,
-          confidence: f.confidence as any,
-          file_path: f.file,
-          line_start: f.lineStart,
-          line_end: f.lineEnd,
-          affected_symbol: f.title,
-          description: f.plainEnglishSummary,
-          evidence_json: { metric: "cyclomatic_complexity", measured_value: 28 },
-          priority_score: 80 - i * 5,
-          remediation_advice: "Extract helper functions and decompose nested branches.",
-          status: "OPEN",
-        }))
-        setFindings(mappedFindings)
-        setSelectedFinding(mappedFindings[0])
-        setExpandedFindingId(mappedFindings[0].id)
+        setError(err.message || "Failed to load analysis run.")
+        setRun(null)
       } finally {
         if (isMounted) setIsLoading(false)
       }
@@ -144,7 +117,7 @@ export function ResultsPage() {
     return () => {
       isMounted = false
     }
-  }, [runId])
+  }, [id])
 
   // Fetch code snippet when selected finding changes
   useEffect(() => {

@@ -11,6 +11,12 @@ from backend.app.services.ai.prompt_templates import build_refactoring_prompt
 from backend.app.services.ai.validators import validate_ai_json_output
 from backend.app.services.ai.offline_provider import OfflineDemoProvider
 
+GEMINI_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite-preview",
+    "gemini-3-flash-preview",
+]
+
 
 class GeminiProvider(BaseAIProvider):
     def __init__(self, api_key: str | None = None) -> None:
@@ -48,7 +54,6 @@ class GeminiProvider(BaseAIProvider):
             beginner_mode=beginner_mode,
         )
 
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={self.api_key}"
         payload = {
             "contents": [{"parts": [{"text": user_content}]}],
             "systemInstruction": {"parts": [{"text": system_instruction}]},
@@ -58,25 +63,24 @@ class GeminiProvider(BaseAIProvider):
             },
         }
 
-        try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                res = await client.post(url, json=payload)
-                if res.status_code != 200:
-                    # Fallback to offline demo
-                    return await self.offline_fallback.generate_proposal(
-                        rule_id, language, file_path, line_start, line_end,
-                        code_excerpt, description, evidence, beginner_mode
-                    )
+        # Try models in priority order
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            for model_name in GEMINI_MODELS:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={self.api_key}"
+                try:
+                    res = await client.post(url, json=payload)
+                    if res.status_code == 200:
+                        data = res.json()
+                        text = data["candidates"][0]["content"]["parts"][0]["text"]
+                        return validate_ai_json_output(text)
+                    else:
+                        print(f"[WARN] Gemini model {model_name} returned {res.status_code}: {res.text[:120]}")
+                except Exception as e:
+                    print(f"[WARN] Error calling Gemini model {model_name}: {e}")
 
-                data = res.json()
-                text = data["candidates"][0]["content"]["parts"][0]["text"]
-                return validate_ai_json_output(text)
-
-        except Exception as e:
-            # Fall back to offline provider on network error or schema mismatch
-            print(f"[WARN] Gemini API call failed: {e}. Falling back to Offline Demo provider.")
-            return await self.offline_fallback.generate_proposal(
-                rule_id, language, file_path, line_start, line_end,
-                code_excerpt, description, evidence, beginner_mode
-            )
-
+        # If all live API attempts fail, fall back to offline demo
+        print("[WARN] All Gemini API models failed. Falling back to Offline Demo provider.")
+        return await self.offline_fallback.generate_proposal(
+            rule_id, language, file_path, line_start, line_end,
+            code_excerpt, description, evidence, beginner_mode
+        )

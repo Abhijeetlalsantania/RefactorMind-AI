@@ -7,10 +7,10 @@ import os
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
-load_dotenv()
-
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 WORKSPACE_ROOT = BASE_DIR.parent
+load_dotenv(WORKSPACE_ROOT / ".env")
+load_dotenv()
 STORAGE_DIR = BASE_DIR / "storage"
 UPLOAD_DIR = STORAGE_DIR / "uploads"
 TEMP_WORKSPACE_DIR = STORAGE_DIR / "workspaces"

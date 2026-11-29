@@ -23,8 +23,8 @@ export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
   const navItems = [
     { label: "Dashboard", icon: LayoutDashboard, to: "/app", end: true },
     { label: "New Scan", icon: PlusCircle, to: "/app/new" },
-    { label: "Analysis Runs", icon: FileSearch, to: "/app/runs/run-101" },
-    { label: "Run History", icon: History, to: "/app/projects/proj-1/history" },
+    { label: "Analysis Runs", icon: FileSearch, to: "/app/runs/latest" },
+    { label: "Run History", icon: History, to: "/app/projects/latest/history" },
     { label: "Learn Center", icon: BookOpen, to: "/app/learn" },
     { label: "Audit Log", icon: ShieldCheck, to: "/app/audit" },
     { label: "Architecture", icon: Cpu, to: "/architecture" },

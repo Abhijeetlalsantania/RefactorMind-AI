@@ -21,7 +21,6 @@ import { Card } from "@/components/ui/Card"
 import { Button } from "@/components/ui/Button"
 import { Badge } from "@/components/ui/Badge"
 import { apiClient, type AuditEvent } from "@/lib/api-client"
-import { mockAuditEvents } from "@/lib/mock-data"
 
 export function AuditPage() {
   const [events, setEvents] = useState<AuditEvent[]>([])
@@ -34,30 +33,10 @@ export function AuditPage() {
     setIsLoading(true)
     try {
       const data = await apiClient.getAuditTrail()
-      if (data && data.length > 0) {
-        setEvents(data)
-      } else {
-        // Fallback to rich mock data
-        const fallback: AuditEvent[] = mockAuditEvents.map((m) => ({
-          id: m.id,
-          project_id: "proj-1",
-          action: m.action,
-          actor: m.user,
-          details_json: { target: m.target, details: m.details, status: m.status },
-          timestamp: m.timestamp,
-        }))
-        setEvents(fallback)
-      }
-    } catch {
-      const fallback: AuditEvent[] = mockAuditEvents.map((m) => ({
-        id: m.id,
-        project_id: "proj-1",
-        action: m.action,
-        actor: m.user,
-        details_json: { target: m.target, details: m.details, status: m.status },
-        timestamp: m.timestamp,
-      }))
-      setEvents(fallback)
+      setEvents(data || [])
+    } catch (err) {
+      console.error("Failed to load audit trail from backend:", err)
+      setEvents([])
     } finally {
       setIsLoading(false)
     }

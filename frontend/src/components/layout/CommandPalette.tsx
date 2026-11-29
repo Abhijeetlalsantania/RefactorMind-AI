@@ -27,8 +27,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const items = [
     { label: "Dashboard", icon: LayoutDashboard, path: "/app", category: "Navigation" },
     { label: "New Code Scan", icon: FileCode2, path: "/app/new", category: "Actions" },
-    { label: "Active Findings (legacy-shop)", icon: FileCode2, path: "/app/runs/run-101", category: "Results" },
-    { label: "Code Health Run History & Trends", icon: BookOpen, path: "/app/projects/proj-1/history", category: "History" },
+    { label: "Active Findings & AST Smells", icon: FileCode2, path: "/app/runs/latest", category: "Results" },
+    { label: "Code Health Run History & Trends", icon: BookOpen, path: "/app/projects/latest/history", category: "History" },
     { label: "Learn Center (Anti-Patterns & Pedagogy)", icon: BookOpen, path: "/app/learn", category: "Resources" },
     { label: "Audit & Decisions Log", icon: ShieldAlert, path: "/app/audit", category: "System" },
     { label: "Settings & AI Provider", icon: Settings, path: "/app/settings", category: "System" },

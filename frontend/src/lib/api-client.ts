@@ -96,10 +96,23 @@ export const apiClient = {
     return res.json();
   },
 
+  // AI & Engine Status
+  async getAiStatus(): Promise<{ gemini_configured: boolean; default_provider: string; active_model: string; provider_display: string }> {
+    const res = await fetch(`${API_BASE_URL}/settings/ai-status`);
+    if (!res.ok) return { gemini_configured: false, default_provider: 'offline_demo', active_model: 'offline', provider_display: 'Offline Demo Provider' };
+    return res.json();
+  },
+
   // Projects
   async getProjects(): Promise<Project[]> {
     const res = await fetch(`${API_BASE_URL}/projects`);
     if (!res.ok) throw new Error('Failed to fetch projects');
+    return res.json();
+  },
+
+  async getLatestProject(): Promise<Project | null> {
+    const res = await fetch(`${API_BASE_URL}/projects/latest`);
+    if (!res.ok) return null;
     return res.json();
   },
 
@@ -178,6 +191,12 @@ export const apiClient = {
     return res.json();
   },
 
+  async getLatestRun(): Promise<AnalysisRun | null> {
+    const res = await fetch(`${API_BASE_URL}/analysis-runs/latest`);
+    if (!res.ok) return null;
+    return res.json();
+  },
+
   async getAnalysisRun(runId: string): Promise<AnalysisRun> {
     const res = await fetch(`${API_BASE_URL}/analysis-runs/${runId}`);
     if (!res.ok) throw new Error('Failed to fetch analysis run');
@@ -193,6 +212,12 @@ export const apiClient = {
 
     const res = await fetch(`${API_BASE_URL}/analysis-runs/${runId}/findings?${params.toString()}`);
     if (!res.ok) throw new Error('Failed to fetch findings');
+    return res.json();
+  },
+
+  async getLatestFinding(): Promise<Finding | null> {
+    const res = await fetch(`${API_BASE_URL}/findings/latest`);
+    if (!res.ok) return null;
     return res.json();
   },
 
@@ -217,9 +242,37 @@ export const apiClient = {
   },
 
   // Suggestions & Decisions
-  async createSuggestion(findingId: string): Promise<Suggestion> {
-    const res = await fetch(`${API_BASE_URL}/findings/${findingId}/suggestions`, { method: 'POST' });
+  async createSuggestion(
+    findingId: string,
+    options?: { provider?: string; beginner_mode?: boolean }
+  ): Promise<Suggestion> {
+    const params = new URLSearchParams();
+    if (options?.provider) params.set('provider', options.provider);
+    if (options?.beginner_mode !== undefined) params.set('beginner_mode', String(options.beginner_mode));
+
+    const url = params.toString()
+      ? `${API_BASE_URL}/findings/${findingId}/suggestions?${params.toString()}`
+      : `${API_BASE_URL}/findings/${findingId}/suggestions`;
+
+    const res = await fetch(url, { method: 'POST' });
     if (!res.ok) throw new Error('Failed to create suggestion');
+    return res.json();
+  },
+
+  async regenerateSuggestion(
+    suggestionId: string,
+    options?: { provider?: string; beginner_mode?: boolean }
+  ): Promise<Suggestion> {
+    const params = new URLSearchParams();
+    if (options?.provider) params.set('provider', options.provider);
+    if (options?.beginner_mode !== undefined) params.set('beginner_mode', String(options.beginner_mode));
+
+    const url = params.toString()
+      ? `${API_BASE_URL}/suggestions/${suggestionId}/regenerate?${params.toString()}`
+      : `${API_BASE_URL}/suggestions/${suggestionId}/regenerate`;
+
+    const res = await fetch(url, { method: 'POST' });
+    if (!res.ok) throw new Error('Failed to regenerate suggestion');
     return res.json();
   },
 

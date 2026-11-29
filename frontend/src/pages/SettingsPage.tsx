@@ -12,11 +12,13 @@ import {
   Info,
   Clock,
   Lock,
-  ExternalLink
+  ExternalLink,
+  Loader2
 } from "lucide-react"
 import { Card } from "@/components/ui/Card"
 import { Button } from "@/components/ui/Button"
 import { Badge } from "@/components/ui/Badge"
+import { apiClient } from "@/lib/api-client"
 
 interface AppSettings {
   aiProvider: "offline" | "gemini"
@@ -57,8 +59,16 @@ export function SettingsPage() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
   const [newExclusion, setNewExclusion] = useState("")
   const [savedNotice, setSavedNotice] = useState(false)
+  const [aiStatus, setAiStatus] = useState<{
+    gemini_configured: boolean
+    default_provider: string
+    active_model: string
+    provider_display: string
+  } | null>(null)
+  const [isTestingKey, setIsTestingKey] = useState(false)
+  const [testResult, setTestResult] = useState<string | null>(null)
 
-  // Load from localStorage on mount
+  // Load from localStorage on mount and query AI status
   useEffect(() => {
     try {
       const stored = localStorage.getItem("refactormind_settings")
@@ -68,7 +78,32 @@ export function SettingsPage() {
     } catch {
       // ignore
     }
+
+    apiClient.getAiStatus().then((status) => {
+      setAiStatus(status)
+      if (status.gemini_configured) {
+        setSettings((prev) => ({ ...prev, aiProvider: "gemini" }))
+      }
+    }).catch(() => null)
   }, [])
+
+  const handleTestGemini = async () => {
+    setIsTestingKey(true)
+    setTestResult(null)
+    try {
+      const status = await apiClient.getAiStatus()
+      setAiStatus(status)
+      if (status.gemini_configured) {
+        setTestResult(`Success: Connected to Google Gemini (${status.active_model}). Live AI proposal generation is operational.`)
+      } else {
+        setTestResult("Gemini API key is not configured in .env. Falling back to Offline Demo Provider.")
+      }
+    } catch (err: any) {
+      setTestResult(`Connection error: ${err.message}`)
+    } finally {
+      setIsTestingKey(false)
+    }
+  }
 
   const handleSave = () => {
     localStorage.setItem("refactormind_settings", JSON.stringify(settings))
@@ -186,15 +221,25 @@ export function SettingsPage() {
           >
             <div className="flex items-center justify-between mb-1">
               <span className="font-bold text-sm text-[var(--text-primary)] flex items-center gap-1.5">
+                <Sparkles className="h-4 w-4 text-emerald-400" />
                 Google Gemini API
               </span>
-              <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-[var(--brand-glow)] text-[var(--brand-indigo)] font-semibold">
-                Gemini 2.5
+              <span className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded font-semibold ${
+                aiStatus?.gemini_configured
+                  ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
+                  : "bg-[var(--brand-glow)] text-[var(--brand-indigo)]"
+              }`}>
+                {aiStatus?.gemini_configured ? "Active (.env)" : "Gemini 3.5"}
               </span>
             </div>
             <p className="text-xs text-[var(--text-muted)] mt-1">
-              Deep semantic refactoring plans with prompt injection containment and secret masking.
+              Deep semantic refactoring plans with structured JSON output, real-world analogies, and validated diffs.
             </p>
+            {aiStatus?.gemini_configured && (
+              <p className="text-[10px] text-emerald-400 mt-2 font-mono flex items-center gap-1">
+                <Check className="h-3 w-3" /> Model: {aiStatus.active_model}
+              </p>
+            )}
           </div>
         </div>
 
@@ -211,6 +256,23 @@ export function SettingsPage() {
               placeholder="AIzaSy... (leave blank to use .env key)"
               className="w-full h-10 px-3 text-xs rounded-app-sm bg-[var(--bg-elevated)] border border-token text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-indigo)] font-mono"
             />
+            <div className="flex items-center gap-3 pt-1 flex-wrap">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleTestGemini}
+                disabled={isTestingKey}
+                className="gap-2 text-xs"
+              >
+                {isTestingKey ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 text-emerald-400" />}
+                Test Gemini Connection
+              </Button>
+              {testResult && (
+                <span className="text-xs font-mono text-[var(--text-muted)] animate-in fade-in-50">
+                  {testResult}
+                </span>
+              )}
+            </div>
           </div>
         )}
       </Card>

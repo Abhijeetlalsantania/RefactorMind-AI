@@ -22,7 +22,6 @@ import { ScoreRing } from "@/components/ui/ScoreRing"
 import { SeverityBadge } from "@/components/ui/SeverityBadge"
 import { SimpleTooltip } from "@/components/ui/Tooltip"
 import { apiClient, type Project, type Finding, type AnalysisRun } from "@/lib/api-client"
-import { mockProjects, mockFindings } from "@/lib/mock-data"
 
 export function DashboardPage() {
   const [projects, setProjects] = useState<Project[]>([])
@@ -67,34 +66,10 @@ export function DashboardPage() {
           setQuickWins(sorted.slice(0, 5))
         }
       } catch (err) {
-        console.warn("Using fallback mock data for dashboard:", err)
+        console.error("Failed to load dashboard data from backend:", err)
         if (isMounted) {
-          setProjects(
-            mockProjects.map((mp) => ({
-              id: mp.id,
-              name: mp.name,
-              description: mp.description,
-              source_type: "sample",
-              created_at: new Date().toISOString(),
-            }))
-          )
-          const mappedQW: Finding[] = mockFindings.slice(0, 5).map((f) => ({
-            id: f.id,
-            run_id: "run-101",
-            rule_id: f.ruleId,
-            language: "python",
-            severity: f.severity as any,
-            confidence: f.confidence as any,
-            file_path: f.file,
-            line_start: f.lineStart,
-            line_end: f.lineEnd,
-            affected_symbol: f.title,
-            description: f.plainEnglishSummary,
-            evidence_json: {},
-            priority_score: 85,
-            status: "OPEN",
-          }))
-          setQuickWins(mappedQW)
+          setProjects([])
+          setQuickWins([])
         }
       } finally {
         if (isMounted) setIsLoading(false)
@@ -109,8 +84,8 @@ export function DashboardPage() {
 
   const totalScanned = projects.length
   const latestRun = Object.values(recentRuns)[0]
-  const currentHealth = latestRun ? latestRun.health_score : 68.0
-  const currentGrade = latestRun ? latestRun.health_grade : "C+"
+  const currentHealth = latestRun ? latestRun.health_score : (totalScanned > 0 ? 100.0 : 0.0)
+  const currentGrade = latestRun ? latestRun.health_grade : (totalScanned > 0 ? "A" : "N/A")
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto">
@@ -176,7 +151,7 @@ export function DashboardPage() {
               High Impact Smells
             </p>
             <h3 className="text-2xl font-bold text-[var(--severity-critical)] mt-1">
-              {isLoading ? "-" : (latestRun?.summary?.critical_count ?? 2) + (latestRun?.summary?.high_count ?? 4)}
+              {isLoading ? "-" : (latestRun?.summary?.critical_count ?? 0) + (latestRun?.summary?.high_count ?? 0)}
             </h3>
             <p className="text-xs text-[var(--text-dim)] mt-1">
               Critical & High architecture smells
@@ -193,7 +168,7 @@ export function DashboardPage() {
               Estimated Tech Debt
             </p>
             <h3 className="text-2xl font-bold text-[var(--brand-teal)] mt-1">
-              {isLoading ? "-" : `~${latestRun?.tech_debt_hours ?? 14.5} hrs`}
+              {isLoading ? "-" : `~${latestRun?.tech_debt_hours ?? 0} hrs`}
             </h3>
             <p className="text-xs text-[var(--text-dim)] mt-1">
               Remediation planning effort

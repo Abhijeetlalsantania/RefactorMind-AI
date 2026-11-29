@@ -20,93 +20,115 @@ import { Button } from "@/components/ui/Button"
 import { Badge } from "@/components/ui/Badge"
 import { SeverityBadge } from "@/components/ui/SeverityBadge"
 import { apiClient, type Finding, type Suggestion, type ValidationResult } from "@/lib/api-client"
-import { mockSuggestions, mockFindings } from "@/lib/mock-data"
 import { useTheme } from "@/hooks/useTheme"
 
 export function SuggestionReviewPage() {
   const { id } = useParams()
   const { theme } = useTheme()
-  const findingId = id || "find-1"
 
   const [finding, setFinding] = useState<Finding | null>(null)
   const [suggestion, setSuggestion] = useState<Suggestion | null>(null)
   const [originalCode, setOriginalCode] = useState<string>("")
   const [modifiedCode, setModifiedCode] = useState<string>("")
   const [isLoading, setIsLoading] = useState(true)
+  const [isRegenerating, setIsRegenerating] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const [decision, setDecision] = useState<"UNVERIFIED" | "ACCEPTED" | "REJECTED" | "DEFERRED">("UNVERIFIED")
   const [isValidating, setIsValidating] = useState(false)
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null)
   const [statusNotice, setStatusNotice] = useState<string | null>(null)
 
-  useEffect(() => {
-    let isMounted = true
-
-    async function loadSuggestion() {
-      setIsLoading(true)
-      try {
-        const f = await apiClient.getFinding(findingId)
-        if (!isMounted) return
-        setFinding(f)
-
-        // Create or get suggestion
-        const s = await apiClient.createSuggestion(f.id)
-        if (!isMounted) return
-        setSuggestion(s)
-        setDecision(s.status as any)
-
-        // Get snippet for original
-        const snip = await apiClient.getFindingSnippet(f.id).catch(() => null)
-        const orig = snip?.bounded_snippet || `# Original excerpt for ${f.file_path}:${f.line_start}\ndef ${f.affected_symbol || "function"}():\n    pass`
-        setOriginalCode(orig)
-
-        // Modified diff candidate code
-        const refactored = `# Refactored candidate (addresses ${f.rule_id})\n# Isolated helper logic with validated boundaries\ndef ${f.affected_symbol || "function"}():\n    return calculate_safe_result()\n\ndef calculate_safe_result():\n    # Cohesive sub-routine\n    return 42`
-        setModifiedCode(refactored)
-      } catch (err) {
-        console.warn("Using fallback mock suggestion:", err)
-        if (isMounted) {
-          const fallbackF: Finding = {
-            id: findingId,
-            run_id: "run-101",
-            rule_id: mockFindings[0].ruleId,
-            language: "python",
-            severity: mockFindings[0].severity as any,
-            confidence: mockFindings[0].confidence as any,
-            file_path: mockFindings[0].file,
-            line_start: mockFindings[0].lineStart,
-            line_end: mockFindings[0].lineEnd,
-            affected_symbol: mockFindings[0].title,
-            description: mockFindings[0].plainEnglishSummary,
-            evidence_json: {},
-            priority_score: 85,
-            status: "OPEN",
-          }
-          setFinding(fallbackF)
-          setSuggestion({
-            id: "sugg-1",
-            finding_id: findingId,
-            provider: "offline_demo",
-            title: mockSuggestions["find-1"]?.summary || "Refactor candidate",
-            rationale: mockSuggestions["find-1"]?.rationale || "Reduces complexity and extracts single responsibility helpers.",
-            risks: mockSuggestions["find-1"]?.risksAndAssumptions?.join(" ") || "Verify function arguments and call sites.",
-            unified_diff: mockSuggestions["find-1"]?.unifiedDiff || "",
-            status: "UNVERIFIED",
-            created_at: new Date().toISOString(),
-          })
-          setOriginalCode(mockSuggestions["find-1"]?.originalSnippet || "")
-          setModifiedCode(mockSuggestions["find-1"]?.proposedSnippet || "")
-        }
-      } finally {
-        if (isMounted) setIsLoading(false)
+  const loadSuggestion = async (providerOverride?: string) => {
+    setIsLoading(true)
+    setError(null)
+    try {
+      let f: Finding | null = null
+      if (!id || id === "find-1" || id === "latest") {
+        f = await apiClient.getLatestFinding()
+      } else {
+        f = await apiClient.getFinding(id).catch(() => null)
       }
-    }
 
-    loadSuggestion()
-    return () => {
-      isMounted = false
+      if (!f) {
+        setError("Finding not found in database. Run a scan to generate findings.")
+        setIsLoading(false)
+        return
+      }
+
+      setFinding(f)
+
+      // Create or get suggestion with auto AI detection
+      const s = await apiClient.createSuggestion(f.id, {
+        provider: providerOverride || "auto",
+        beginner_mode: true,
+      })
+      setSuggestion(s)
+      setDecision(s.status as any)
+
+      // Get snippet for original
+      const snip = await apiClient.getFindingSnippet(f.id).catch(() => null)
+      const orig = snip?.bounded_snippet || `# Original excerpt for ${f.file_path}:${f.line_start}\ndef ${f.affected_symbol || "routine"}():\n    pass`
+      setOriginalCode(orig)
+
+      // Derive candidate code from suggestion diff
+      let refactored = `# Refactored candidate (${s.provider.toUpperCase()} AI)\n# Target rule: ${f.rule_id}\n`
+      if (s.unified_diff) {
+        const added = s.unified_diff
+          .split("\n")
+          .filter((line) => line.startsWith("+") && !line.startsWith("+++"))
+          .map((line) => line.substring(1))
+        if (added.length > 0) {
+          refactored += added.join("\n")
+        } else {
+          refactored += orig
+        }
+      } else {
+        refactored += orig
+      }
+      setModifiedCode(refactored)
+    } catch (err: any) {
+      console.error("Failed to load suggestion from backend:", err)
+      setError(err.message || "Failed to generate AI suggestion.")
+    } finally {
+      setIsLoading(false)
     }
-  }, [findingId])
+  }
+
+  useEffect(() => {
+    loadSuggestion()
+  }, [id])
+
+  const handleRegenerate = async (provider: "gemini" | "offline_demo") => {
+    if (!finding) return
+    setIsRegenerating(true)
+    try {
+      const s = await apiClient.createSuggestion(finding.id, { provider, beginner_mode: true })
+      setSuggestion(s)
+      setDecision(s.status as any)
+      setStatusNotice(`Regenerated suggestion using ${provider === "gemini" ? "Google Gemini AI" : "Offline Demo Engine"}.`)
+
+      let refactored = `# Refactored candidate (${s.provider.toUpperCase()} AI)\n# Target rule: ${finding.rule_id}\n`
+      if (s.unified_diff) {
+        const added = s.unified_diff
+          .split("\n")
+          .filter((line) => line.startsWith("+") && !line.startsWith("+++"))
+          .map((line) => line.substring(1))
+        if (added.length > 0) {
+          refactored += added.join("\n")
+        } else {
+          refactored += originalCode
+        }
+      } else {
+        refactored += originalCode
+      }
+      setModifiedCode(refactored)
+    } catch (err: any) {
+      setStatusNotice(`Failed to regenerate: ${err.message}`)
+    } finally {
+      setIsRegenerating(false)
+    }
+  }
 
   const handleDecision = async (newDecision: "ACCEPT" | "REJECT" | "DEFER") => {
     if (!suggestion) return
@@ -154,6 +176,19 @@ export function SuggestionReviewPage() {
     }
   }
 
+  if (error || (!isLoading && !finding)) {
+    return (
+      <div className="py-24 text-center space-y-4 max-w-md mx-auto">
+        <AlertTriangle className="h-10 w-10 text-[var(--severity-critical)] mx-auto" />
+        <h3 className="text-lg font-bold text-[var(--text-primary)]">Finding Not Found</h3>
+        <p className="text-xs text-[var(--text-muted)]">{error || "Could not retrieve finding."}</p>
+        <Link to="/app">
+          <Button variant="default" size="sm">Back to Dashboard</Button>
+        </Link>
+      </div>
+    )
+  }
+
   if (isLoading || !finding || !suggestion) {
     return (
       <div className="py-24 text-center space-y-3 max-w-md mx-auto">
@@ -196,6 +231,15 @@ export function SuggestionReviewPage() {
               }`}>
                 {decision === "ACCEPTED" ? "Patch Approved" : decision === "REJECTED" ? "Rejected" : "Unverified Candidate"}
               </span>
+              {suggestion.provider === "gemini" ? (
+                <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+                  <Sparkles className="h-3 w-3" /> Google Gemini 3.5 Flash (Live AI)
+                </span>
+              ) : (
+                <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-[var(--bg-elevated)] text-[var(--text-muted)] border border-token">
+                  Offline Rule Engine
+                </span>
+              )}
             </div>
             <h1 className="text-xl font-bold text-[var(--text-primary)]">
               {suggestion.title}
@@ -240,6 +284,30 @@ export function SuggestionReviewPage() {
               </>
             )}
           </div>
+        </div>
+
+        {/* AI Model Controls */}
+        <div className="flex items-center gap-2 mt-4 pt-3 border-t border-token/40 flex-wrap">
+          <span className="text-[11px] text-[var(--text-muted)]">AI Engine:</span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isRegenerating}
+            onClick={() => handleRegenerate("gemini")}
+            className="h-7 text-xs gap-1.5"
+          >
+            {isRegenerating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3 text-emerald-400" />}
+            Regenerate with Gemini AI
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={isRegenerating}
+            onClick={() => handleRegenerate("offline_demo")}
+            className="h-7 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+          >
+            Regenerate with Offline Engine
+          </Button>
         </div>
 
         {statusNotice && (

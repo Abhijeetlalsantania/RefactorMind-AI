@@ -33,12 +33,10 @@ import { Badge } from "@/components/ui/Badge"
 import { ScoreRing } from "@/components/ui/ScoreRing"
 import { SeverityBadge } from "@/components/ui/SeverityBadge"
 import { apiClient, type AnalysisRun, type Project } from "@/lib/api-client"
-import { mockRuns, mockProjects } from "@/lib/mock-data"
 import { useTheme } from "@/hooks/useTheme"
 
 export function HistoryPage() {
   const { id } = useParams()
-  const projectId = id || "proj-1"
   const { theme } = useTheme()
 
   const [project, setProject] = useState<Project | null>(null)
@@ -58,57 +56,40 @@ export function HistoryPage() {
 
     async function loadHistory() {
       try {
-        const [projData, historyData] = await Promise.all([
-          apiClient.getProject(projectId).catch(() => null),
-          apiClient.getProjectHistory(projectId).catch(() => []),
-        ])
+        let projData: Project | null = null
+        if (!id || id === "proj-1" || id === "latest") {
+          projData = await apiClient.getLatestProject()
+        } else {
+          projData = await apiClient.getProject(id).catch(() => null)
+        }
 
         if (!isMounted) return
 
-        if (projData) {
-          setProject(projData)
-        } else {
-          setProject({
-            id: projectId,
-            name: mockProjects.find((p) => p.id === projectId)?.name || "Legacy Project",
-            source_type: "sample",
-            created_at: new Date().toISOString(),
-          })
+        if (!projData) {
+          setProject(null)
+          setRuns([])
+          return
         }
 
-        if (historyData && historyData.length > 0) {
-          setRuns(historyData)
-          if (historyData.length >= 2) {
-            setBaseRunId(historyData[historyData.length - 1].id)
-            setTargetRunId(historyData[0].id)
-          } else {
-            setBaseRunId(historyData[0].id)
-            setTargetRunId(historyData[0].id)
-          }
-        } else {
-          // Fallback to enriched mock runs
-          const fallbackRuns: AnalysisRun[] = mockRuns.map((r, i) => ({
-            id: r.id,
-            project_id: projectId,
-            snapshot_id: `snap-${i}`,
-            status: "COMPLETED",
-            progress_pct: 100,
-            progress_message: "Completed",
-            health_score: r.healthScore,
-            health_grade: r.healthGrade,
-            tech_debt_hours: Math.round((100 - r.healthScore) * 0.4 * 10) / 10,
-            summary: { files_scanned: r.filesScanned, findings_count: r.findingsCount.total },
-            created_at: r.timestamp,
-            completed_at: r.timestamp,
-          }))
-          setRuns(fallbackRuns)
-          if (fallbackRuns.length >= 2) {
-            setBaseRunId(fallbackRuns[fallbackRuns.length - 1].id)
-            setTargetRunId(fallbackRuns[0].id)
-          }
+        setProject(projData)
+
+        const historyData = await apiClient.getProjectHistory(projData.id).catch(() => [])
+        if (!isMounted) return
+
+        setRuns(historyData)
+        if (historyData.length >= 2) {
+          setBaseRunId(historyData[historyData.length - 1].id)
+          setTargetRunId(historyData[0].id)
+        } else if (historyData.length === 1) {
+          setBaseRunId(historyData[0].id)
+          setTargetRunId(historyData[0].id)
         }
       } catch (err) {
-        console.warn("Failed to load history, using fallback:", err)
+        console.error("Failed to load history from backend:", err)
+        if (isMounted) {
+          setProject(null)
+          setRuns([])
+        }
       } finally {
         if (isMounted) setIsLoading(false)
       }
@@ -118,7 +99,7 @@ export function HistoryPage() {
     return () => {
       isMounted = false
     }
-  }, [projectId])
+  }, [id])
 
   const handleCompare = async () => {
     if (!baseRunId || !targetRunId) return
@@ -128,43 +109,8 @@ export function HistoryPage() {
     try {
       const res = await apiClient.compareRuns(baseRunId, targetRunId)
       setComparisonResult(res)
-    } catch {
-      // Offline fallback comparison calculation
-      const rBase = runs.find((r) => r.id === baseRunId) || runs[runs.length - 1]
-      const rTarget = runs.find((r) => r.id === targetRunId) || runs[0]
-      const scoreDelta = Math.round((rTarget.health_score - rBase.health_score) * 10) / 10
-      const debtDelta = Math.round((rTarget.tech_debt_hours - rBase.tech_debt_hours) * 10) / 10
-
-      setComparisonResult({
-        base_run: rBase,
-        target_run: rTarget,
-        metrics_delta: {
-          health_score_delta: scoreDelta,
-          tech_debt_hours_delta: debtDelta,
-          resolved_count: scoreDelta > 0 ? 3 : 0,
-          new_count: scoreDelta < 0 ? 2 : 0,
-          persisting_count: 5,
-        },
-        resolved_findings: [
-          {
-            id: "res-1",
-            rule_id: "MAGIC_NUMBER",
-            severity: "low",
-            file_path: "pricing.py",
-            line_start: 18,
-            description: "Extracted hardcoded tax rate into named constant DEFAULT_TAX_RATE.",
-          },
-          {
-            id: "res-2",
-            rule_id: "BROAD_EXCEPT",
-            severity: "high",
-            file_path: "order_processor.py",
-            line_start: 45,
-            description: "Replaced bare except clause with targeted ValueError handler.",
-          },
-        ],
-        new_findings: [],
-      })
+    } catch (err: any) {
+      setCompareError(err.message || "Failed to compare runs.")
     } finally {
       setIsComparing(false)
     }

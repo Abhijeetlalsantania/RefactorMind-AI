@@ -25,8 +25,11 @@ export default function App() {
         <Route path="/app" element={<AppShell />}>
           <Route index element={<DashboardPage />} />
           <Route path="new" element={<NewScanPage />} />
+          <Route path="runs" element={<ResultsPage />} />
           <Route path="runs/:id" element={<ResultsPage />} />
+          <Route path="suggestions" element={<SuggestionReviewPage />} />
           <Route path="suggestions/:id" element={<SuggestionReviewPage />} />
+          <Route path="history" element={<HistoryPage />} />
           <Route path="projects/:id/history" element={<HistoryPage />} />
           <Route path="learn" element={<LearnPage />} />
           <Route path="settings" element={<SettingsPage />} />

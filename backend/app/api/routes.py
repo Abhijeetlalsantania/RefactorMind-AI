@@ -3,6 +3,7 @@ FastAPI REST controller routes for RefactorMind AI.
 """
 
 from pathlib import Path
+import os
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form, Response
 from sqlalchemy.orm import Session
@@ -96,8 +97,18 @@ def list_projects(db: Session = Depends(get_db)):
     return db.query(Project).order_by(Project.created_at.desc()).all()
 
 
+@router.get("/projects/latest", response_model=ProjectResponse)
+def get_latest_project(db: Session = Depends(get_db)):
+    project = db.query(Project).order_by(Project.created_at.desc()).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="No projects found in database.")
+    return project
+
+
 @router.get("/projects/{project_id}", response_model=ProjectResponse)
 def get_project(project_id: str, db: Session = Depends(get_db)):
+    if project_id == "latest":
+        return get_latest_project(db)
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found.")
@@ -210,8 +221,26 @@ def trigger_analysis_run(
     return run
 
 
+@router.get("/analysis-runs/latest", response_model=AnalysisRunResponse)
+def get_latest_analysis_run(db: Session = Depends(get_db)):
+    run = (
+        db.query(AnalysisRun)
+        .filter(AnalysisRun.status == "COMPLETED")
+        .order_by(AnalysisRun.created_at.desc())
+        .first()
+    )
+    if not run:
+        # Fallback to any run
+        run = db.query(AnalysisRun).order_by(AnalysisRun.created_at.desc()).first()
+    if not run:
+        raise HTTPException(status_code=404, detail="No analysis runs found in database.")
+    return run
+
+
 @router.get("/analysis-runs/{run_id}", response_model=AnalysisRunResponse)
 def get_analysis_run(run_id: str, db: Session = Depends(get_db)):
+    if run_id == "latest":
+        return get_latest_analysis_run(db)
     run = db.query(AnalysisRun).filter(AnalysisRun.id == run_id).first()
     if not run:
         raise HTTPException(status_code=404, detail="Analysis run not found.")
@@ -243,8 +272,20 @@ def get_run_findings(
 # ----------------------------------------------------
 # 4. Findings & Suggestions
 # ----------------------------------------------------
+@router.get("/findings/latest", response_model=FindingResponse)
+def get_latest_finding(db: Session = Depends(get_db)):
+    finding = db.query(Finding).order_by(Finding.priority_score.desc()).first()
+    if not finding:
+        raise HTTPException(status_code=404, detail="No findings found in database.")
+    return finding
+
+
 @router.get("/findings/{finding_id}", response_model=FindingResponse)
 def get_finding(finding_id: str, db: Session = Depends(get_db)):
+    if finding_id == "latest" or finding_id == "find-1":
+        latest = db.query(Finding).order_by(Finding.priority_score.desc()).first()
+        if latest:
+            return latest
     finding = db.query(Finding).filter(Finding.id == finding_id).first()
     if not finding:
         raise HTTPException(status_code=404, detail="Finding not found.")
@@ -253,15 +294,20 @@ def get_finding(finding_id: str, db: Session = Depends(get_db)):
 
 @router.get("/findings/{finding_id}/snippet")
 def get_finding_snippet(finding_id: str, db: Session = Depends(get_db)):
-    finding = db.query(Finding).filter(Finding.id == finding_id).first()
+    if finding_id == "latest" or finding_id == "find-1":
+        finding = db.query(Finding).order_by(Finding.priority_score.desc()).first()
+    else:
+        finding = db.query(Finding).filter(Finding.id == finding_id).first()
     if not finding:
         raise HTTPException(status_code=404, detail="Finding not found.")
 
-    snapshot_id = finding.run.snapshot_id
+    snapshot_id = finding.run.snapshot_id if finding.run else None
     repo_file = (
         db.query(RepositoryFile)
         .filter(RepositoryFile.snapshot_id == snapshot_id, RepositoryFile.path == finding.file_path)
         .first()
+        if snapshot_id
+        else None
     )
 
     full_content = repo_file.content if repo_file else ""
@@ -283,14 +329,28 @@ def get_finding_snippet(finding_id: str, db: Session = Depends(get_db)):
     }
 
 
+@router.get("/settings/ai-status")
+def get_ai_status():
+    has_key = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    return {
+        "gemini_configured": has_key,
+        "default_provider": "gemini" if has_key else "offline_demo",
+        "active_model": "gemini-3.5-flash-lite" if has_key else "offline-templates",
+        "provider_display": "Google Gemini (Live LLM Engine)" if has_key else "Offline Demo Provider",
+    }
+
+
 @router.post("/findings/{finding_id}/suggestions", response_model=SuggestionResponse)
 async def create_suggestion(
     finding_id: str,
-    provider: str = Query("offline_demo"),
+    provider: str = Query("auto"),
     beginner_mode: bool = Query(False),
     db: Session = Depends(get_db),
 ):
-    finding = db.query(Finding).filter(Finding.id == finding_id).first()
+    if finding_id == "latest" or finding_id == "find-1":
+        finding = db.query(Finding).order_by(Finding.priority_score.desc()).first()
+    else:
+        finding = db.query(Finding).filter(Finding.id == finding_id).first()
     if not finding:
         raise HTTPException(status_code=404, detail="Finding not found.")
 
@@ -316,8 +376,11 @@ async def create_suggestion(
     # Redact secrets before passing to provider
     redacted_excerpt = redact_secrets_from_code(code_excerpt)
 
-    # Select provider
-    if provider.lower() == "gemini":
+    # Resolve provider
+    has_gemini = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    resolved_provider = "gemini" if (provider == "auto" and has_gemini) else ("offline_demo" if provider == "auto" else provider)
+
+    if resolved_provider.lower() == "gemini":
         ai_provider = GeminiProvider()
     else:
         ai_provider = OfflineDemoProvider()
@@ -341,7 +404,7 @@ async def create_suggestion(
 
     suggestion = Suggestion(
         finding_id=finding.id,
-        provider=provider,
+        provider=resolved_provider,
         title=proposal.summary,
         rationale=proposal.rationale,
         risks=proposal.risks,

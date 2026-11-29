@@ -130,9 +130,9 @@ export function LandingPage() {
               <ArrowRight className="h-5 w-5 ml-2" />
             </Button>
           </Link>
-          <Link to="/app/runs/run-101" className="w-full sm:w-auto">
+          <Link to="/app/runs/latest" className="w-full sm:w-auto">
             <Button variant="secondary" size="lg" className="w-full sm:w-auto text-base px-6 h-12">
-              View Sample Project Scan
+              Explore Live Analysis Scan
             </Button>
           </Link>
         </div>
