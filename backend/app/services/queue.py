@@ -49,7 +49,8 @@ def run_analysis_pipeline_sync(run_id: str, custom_thresholds: dict[str, Any] | 
 
         for f in repo_files:
             content = f.content or ""
-            files_for_duplication.append({"path": f.path, "content": content})
+            if f.language in ("python", "javascript", "typescript"):
+                files_for_duplication.append({"path": f.path, "content": content})
 
             if f.language == "python":
                 pf = parse_python_source(content, f.path)

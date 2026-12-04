@@ -459,6 +459,16 @@ class HardcodedSecretDetector(BaseDetector):
                     match = pat.search(line)
                     if match:
                         raw_val = match.group(2) if len(match.groups()) >= 2 else match.group(0)
+                        lower_val = raw_val.lower()
+                        # Skip template placeholders and UI ellipsis hints (e.g. "${key}", "vbx...")
+                        if (
+                            "${" in raw_val
+                            or "..." in raw_val
+                            or "<" in raw_val
+                            or "your_" in lower_val
+                            or "placeholder" in lower_val
+                        ):
+                            continue
                         masked = self.mask_secret(raw_val)
                         findings.append(FindingDraft(
                             rule_id=self.rule_id,

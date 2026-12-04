@@ -139,7 +139,7 @@ export function DashboardPage() {
               <span className="text-xs text-[var(--brand-teal)] font-mono">({currentGrade})</span>
             </h3>
             <p className="text-xs text-[var(--text-dim)] mt-1">
-              Formula: 100 - (penalties / KLOC)
+              Calibrated decay on penalties / KLOC
             </p>
           </div>
           <ScoreRing score={currentHealth} grade={currentGrade as any} size={48} strokeWidth={4} />

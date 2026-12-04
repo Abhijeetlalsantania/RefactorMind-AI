@@ -105,23 +105,29 @@ def parse_javascript_source(code: str, file_path: str) -> ParsedCodeFile:
 
             params = [p.strip().split("=")[0].split(":")[0].strip() for p in params_raw.split(",") if p.strip()]
 
-            # Determine function span
+            # Determine function span & control-flow nesting depth
             brace_count = 0
             end_line = idx
-            max_depth = 0
-            cur_depth = 0
+            max_ctrl_depth = 0
+            ctrl_stack: list[int] = []  # brace depths where control structures opened
             body_lines = []
+            ctrl_re = re.compile(r"^\s*(?:else\s+if|if|for|while|switch|try|catch)\b")
 
             for j in range(idx - 1, total_lines):
                 cur_line = raw_lines[j]
                 body_lines.append(cur_line)
                 opens = cur_line.count("{")
                 closes = cur_line.count("}")
+
+                if j > idx - 1 and ctrl_re.search(cur_line) and opens > 0:
+                    ctrl_stack.append(brace_count + 1)
+                    if len(ctrl_stack) > max_ctrl_depth:
+                        max_ctrl_depth = len(ctrl_stack)
+
                 brace_count += opens - closes
-                cur_depth += opens
-                if cur_depth > max_depth:
-                    max_depth = cur_depth
-                cur_depth -= closes
+                while ctrl_stack and brace_count < ctrl_stack[-1]:
+                    ctrl_stack.pop()
+
                 if brace_count <= 0 and j >= idx - 1:
                     end_line = j + 1
                     break
@@ -138,7 +144,7 @@ def parse_javascript_source(code: str, file_path: str) -> ParsedCodeFile:
                 parameters=params,
                 is_method=False,
                 cyclomatic_complexity=complexity,
-                max_nesting_depth=max(0, max_depth - 1),
+                max_nesting_depth=max_ctrl_depth,
             ))
 
     # 4. Complex Conditionals: if (...) with 3 or more && or || (supports multi-line)
@@ -163,19 +169,30 @@ def parse_javascript_source(code: str, file_path: str) -> ParsedCodeFile:
                 "terminated_by_line": idx,
             })
 
-    # Check for statements directly following return/throw within a block
-    in_block = False
+    # Check for statements directly following single-line return/throw within a block
+    # (Skip multi-line return (...) / return { / JSX returns)
     terminated = False
     term_line = 0
     for idx, line in enumerate(raw_lines, start=1):
         stripped = line.strip()
-        if re.search(r"^\s*(?:return|throw)\b.*?;?\s*$", line) and not stripped.startswith("//"):
+        if (
+            re.search(r"^\s*(?:return|throw)\b", line)
+            and not stripped.startswith("//")
+            and not stripped.endswith(("(", "[", "{", "=>", "?", ":", "+", "&&", "||", ","))
+            and stripped.count("(") <= stripped.count(")")
+            and stripped.count("{") <= stripped.count("}")
+            and stripped.count("[") <= stripped.count("]")
+        ):
             terminated = True
             term_line = idx
         elif terminated:
-            if stripped.startswith("}") or not stripped:
+            if (
+                stripped.startswith(("}", ")", "]", "<", ".", "case ", "default:", "else"))
+                or not stripped
+                or stripped.startswith(("//", "/*"))
+            ):
                 terminated = False
-            elif not stripped.startswith("//") and not stripped.startswith("/*"):
+            else:
                 parsed.dead_code_blocks.append({
                     "line_start": idx,
                     "line_end": idx,
@@ -203,15 +220,14 @@ def parse_javascript_source(code: str, file_path: str) -> ParsedCodeFile:
                 "line": idx,
             })
 
-    # 7. Magic Numbers
-    num_pattern = re.compile(r"(?<![A-Za-z0-9_$])(\d+(?:\.\d+)?)(?![A-Za-z0-9_$])")
+    # 7. Magic Numbers (strip comments, quoted strings, template literals, and hex colors)
+    num_pattern = re.compile(r"(?<![A-Za-z0-9_$\-])(\d+(?:\.\d+)?)(?![A-Za-z0-9_$])")
     for idx, line in enumerate(raw_lines, start=1):
-        # Exclude comments
         code_part = line.split("//")[0].split("/*")[0]
-        # Exclude imports and string literals
         if "require(" in code_part or "import " in code_part:
             continue
-        cleaned = re.sub(r"(['\"]).*?\1", "", code_part)
+        cleaned = re.sub(r"(['\"`]).*?\1", "", code_part)
+        cleaned = re.sub(r"#[0-9a-fA-F]{3,8}\b", "", cleaned)
         for m in num_pattern.finditer(cleaned):
             val_str = m.group(1)
             try:

@@ -2,6 +2,7 @@
 Prioritisation, Health Score calculation, and Top 5 Quick Wins ranking.
 """
 
+import math
 from typing import Any
 from backend.app.services.detectors.base import FindingDraft
 
@@ -52,18 +53,19 @@ DETECTOR_EFFORT_ESTIMATES = {
 
 def calculate_code_health_score(findings: list[FindingDraft], total_lines: int) -> tuple[float, str]:
     """
-    Computes Code Health Score (0 to 100) and letter grade (A-F).
-    Formula: max(0, 100 - (sum(severity_penalties) / (total_lines / 1000)))
+    Computes Code Health Score (0 to 100) and letter grade (A-F) using a calibrated
+    exponential decay over severity-weighted smell density per KLOC so scores remain
+    meaningfully differentiated across clean, typical, and legacy repositories.
     """
-    if total_lines <= 0:
+    if total_lines <= 0 or not findings:
         return 100.0, "A"
 
     total_penalty = sum(SEVERITY_WEIGHTS.get(f.severity.lower(), 1.0) for f in findings)
     kloc = max(0.1, total_lines / 1000.0)
     penalty_normalized = total_penalty / kloc
 
-    score = max(0.0, min(100.0, 100.0 - penalty_normalized))
-    score = round(score, 1)
+    score = 100.0 * math.exp(-penalty_normalized / 95.0)
+    score = round(max(0.0, min(100.0, score)), 1)
 
     if score >= 90.0:
         grade = "A"
