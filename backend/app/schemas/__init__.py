@@ -135,3 +135,83 @@ class DecisionRequest(BaseModel):
     decision: str  # ACCEPT, REJECT, DEFER
     actor: str = "developer"
     comment: Optional[str] = None
+
+
+class EngineSettingsSchema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    ai_provider: str = "gemini"
+    beginner_mode: bool = True
+    max_lines_method: int = 50
+    max_complexity: int = 10
+    max_nesting_depth: int = 3
+    max_parameters: int = 5
+    max_coupling: int = 10
+    sandbox_timeout_sec: int = 10
+    exclusions: list[str] = Field(default_factory=list)
+
+
+class SampleBenchmarkResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    sample_key: str
+    title: str
+    language_label: str
+    lines_of_code: int
+    smells_summary: str
+    description: str
+    tags: list[str]
+    accent_color: str
+    example_snippet: str
+    example_language: str
+
+
+class AntiPatternGuideResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    category: str
+    severity: str
+    confidence: str
+    what_is_it: str
+    beginner_analogy: str
+    why_it_hurts: str
+    when_its_ok: str
+    metric_rule: str
+    before_code: str
+    after_code: str
+
+
+class GlossaryTermResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    term: str
+    definition: str
+
+
+class PipelineStageDocResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    subtitle: str
+    icon_name: str
+    tech: str
+    details: list[str]
+    viva_note: str
+
+
+class VivaQuestionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    question: str
+    answer: str
+
+
+class ArchitectureSpecResponse(BaseModel):
+    stages: list[PipelineStageDocResponse]
+    viva_questions: list[VivaQuestionResponse]
+

@@ -92,6 +92,73 @@ export interface AuditEvent {
   timestamp: string;
 }
 
+export interface EngineSettings {
+  ai_provider: string;
+  beginner_mode: boolean;
+  max_lines_method: number;
+  max_complexity: number;
+  max_nesting_depth: number;
+  max_parameters: number;
+  max_coupling: number;
+  sandbox_timeout_sec: number;
+  exclusions: string[];
+}
+
+export interface SampleBenchmark {
+  id: string;
+  sample_key: string;
+  title: string;
+  language_label: string;
+  lines_of_code: number;
+  smells_summary: string;
+  description: string;
+  tags: string[];
+  accent_color: string;
+  example_snippet: string;
+  example_language: string;
+}
+
+export interface AntiPatternGuide {
+  id: string;
+  name: string;
+  category: string;
+  severity: string;
+  confidence: string;
+  what_is_it: string;
+  beginner_analogy: string;
+  why_it_hurts: string;
+  when_its_ok: string;
+  metric_rule: string;
+  before_code: string;
+  after_code: string;
+}
+
+export interface GlossaryTerm {
+  term: string;
+  definition: string;
+}
+
+export interface PipelineStageDoc {
+  id: number;
+  title: string;
+  subtitle: string;
+  icon_name: string;
+  tech: string;
+  details: string[];
+  viva_note: string;
+}
+
+export interface VivaQuestion {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+export interface ArchitectureSpec {
+  stages: PipelineStageDoc[];
+  viva_questions: VivaQuestion[];
+}
+
 export const apiClient = {
   // Health
   async getHealth(): Promise<{ status: string; app: string; version: string; database?: string }> {
@@ -371,6 +438,54 @@ export const apiClient = {
   async getAuditTrail(): Promise<AuditEvent[]> {
     const res = await fetch(`${API_BASE_URL}/audit`);
     if (!res.ok) throw new Error('Failed to fetch audit trail');
+    return res.json();
+  },
+
+  // Engine Settings (SQLite)
+  async getSettings(): Promise<EngineSettings> {
+    const res = await fetch(`${API_BASE_URL}/settings`);
+    if (!res.ok) throw new Error('Failed to fetch engine settings');
+    return res.json();
+  },
+
+  async updateSettings(data: EngineSettings): Promise<EngineSettings> {
+    const res = await fetch(`${API_BASE_URL}/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error('Failed to save engine settings');
+    return res.json();
+  },
+
+  async resetSettings(): Promise<EngineSettings> {
+    const res = await fetch(`${API_BASE_URL}/settings/reset`, { method: 'POST' });
+    if (!res.ok) throw new Error('Failed to reset engine settings');
+    return res.json();
+  },
+
+  // SQLite Catalog & Knowledge Base
+  async getSamples(): Promise<SampleBenchmark[]> {
+    const res = await fetch(`${API_BASE_URL}/samples`);
+    if (!res.ok) throw new Error('Failed to fetch sample benchmarks');
+    return res.json();
+  },
+
+  async getAntiPatterns(): Promise<AntiPatternGuide[]> {
+    const res = await fetch(`${API_BASE_URL}/knowledge/anti-patterns`);
+    if (!res.ok) throw new Error('Failed to fetch anti-pattern guides');
+    return res.json();
+  },
+
+  async getGlossaryTerms(): Promise<GlossaryTerm[]> {
+    const res = await fetch(`${API_BASE_URL}/knowledge/glossary`);
+    if (!res.ok) throw new Error('Failed to fetch glossary terms');
+    return res.json();
+  },
+
+  async getArchitectureSpec(): Promise<ArchitectureSpec> {
+    const res = await fetch(`${API_BASE_URL}/knowledge/architecture`);
+    if (!res.ok) throw new Error('Failed to fetch architecture specification');
     return res.json();
   },
 };

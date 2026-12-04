@@ -1,14 +1,11 @@
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Link } from "react-router-dom"
 import {
   Cpu,
-  Layers,
-  ArrowRight,
   ShieldCheck,
   Code2,
   FileSearch,
   Sparkles,
-  GitBranch,
   Terminal,
   Printer,
   CheckCircle2,
@@ -18,131 +15,72 @@ import {
   HelpCircle,
   BookOpen,
   Zap,
-  Activity
+  Loader2,
+  AlertTriangle
 } from "lucide-react"
 import { Card } from "@/components/ui/Card"
 import { Button } from "@/components/ui/Button"
 import { Badge } from "@/components/ui/Badge"
+import { apiClient, type PipelineStageDoc, type VivaQuestion } from "@/lib/api-client"
 
-interface PipelineStage {
-  id: number
-  title: string
-  subtitle: string
-  icon: any
-  tech: string
-  details: string[]
-  vivaNote: string
+const ICON_MAP: Record<string, any> = {
+  ShieldCheck,
+  Code2,
+  FileSearch,
+  Sparkles,
+  Terminal,
+  Printer,
 }
 
-const PIPELINE_STAGES: PipelineStage[] = [
-  {
-    id: 1,
-    title: "1. Intake & Security Gate",
-    subtitle: "Sanitization & Bounded Extraction",
-    icon: ShieldCheck,
-    tech: "zipfile, git shallow clone (depth=1), os.path",
-    details: [
-      "Path traversal guard: blocks '../' escapes and directory traversal exploits",
-      "Automatic exclusions: skips node_modules, .git, venv, binaries, and minified bundles",
-      "Deterministic snapshot SHA-256 fingerprinting for tamper-proof history",
-      "Zero shell execution from client: incoming requests are strictly parsed data",
-    ],
-    vivaNote: "Guarantees untrusted zip archives or git repositories cannot escape the sandbox or overwrite server files.",
-  },
-  {
-    id: 2,
-    title: "2. AST & Metric Engine",
-    subtitle: "Static Abstract Syntax Analysis",
-    icon: Code2,
-    tech: "Python ast visitor, JS regex/ast, McCabe cyclomatic",
-    details: [
-      "Generates AST trees without executing the target code (100% static analysis)",
-      "Cyclomatic complexity formula: M = E - N + 2P (McCabe 1976)",
-      "Token-window duplicate code detector using Rabin-Karp rolling hashes",
-      "Module coupling dependency graph builder detecting circular references",
-    ],
-    vivaNote: "Language parsers run in isolated process boundaries without executing user-submitted scripts.",
-  },
-  {
-    id: 3,
-    title: "3. Twelve Planted Smell Detectors",
-    subtitle: "Measured vs. Heuristic Classification",
-    icon: FileSearch,
-    tech: "Rule registry, configurable threshold engine",
-    details: [
-      "Deterministic 100% recall on GLA University planted benchmarks",
-      "Measured rules: Long Method, Deep Nesting, Duplicate Code, Magic Number, Dead Code",
-      "Heuristic rules: God Class, Excessive Coupling",
-      "Security rules: Broad Except suppression, Hardcoded Secret entropy matching",
-    ],
-    vivaNote: "Each finding is transparently labeled as 'Measured' (metric) or 'Heuristic' so developers know which are mathematical facts.",
-  },
-  {
-    id: 4,
-    title: "4. AI Explainability & Diff Engine",
-    subtitle: "Prompt Isolation & Unified Diffs",
-    icon: Sparkles,
-    tech: "Google Gemini 2.5 API / Offline Demo Provider",
-    details: [
-      "Prompt injection containment using boundary delimiters: <<<UNTRUSTED_CODE_DATA_START>>>",
-      "Mandatory secret redaction masking passwords and API tokens prior to transmission",
-      "JSON schema validation enforcing strict AIProposal structure",
-      "Patch scope validator ensuring diffs only modify the target file boundary",
-    ],
-    vivaNote: "Swappable architecture: fully functions offline via deterministic templates when internet or API keys are unavailable.",
-  },
-  {
-    id: 5,
-    title: "5. Sandboxed Validation Harness",
-    subtitle: "Truthful Execution Sandbox",
-    icon: Terminal,
-    tech: "py_compile, node --check, pytest in isolated temp workspace",
-    details: [
-      "Syntax verification via python -m py_compile and node --check with 10s process timeout",
-      "Zero arbitrary shell commands allowed from the web browser",
-      "Truthfulness rule: codebases without test suites report 'Validation limited', never 'Passed'",
-      "Atomic backup snapshots created prior to any file write, enabling 1-click Undo",
-    ],
-    vivaNote: "Truthfulness is a non-negotiable rule: RefactorMind never fabricates test results or success states.",
-  },
-  {
-    id: 6,
-    title: "6. Audit Log & Executive Reporting",
-    subtitle: "Decision Trail & Export Engine",
-    icon: Printer,
-    tech: "SQLite, SQLAlchemy, ReportLab HTML print-to-PDF, CSV exporter",
-    details: [
-      "Normalized Code Health Score: 0-100 scale with A-F grading",
-      "Estimated Technical Debt calculation in developer hours",
-      "Tamper-evident audit trail recording developer ACCEPT, REJECT, and UNDO decisions",
-      "Printable HTML report with landscape PDF styling and CSV raw export",
-    ],
-    vivaNote: "Provides the academic evaluation board with complete verification evidence and reproducible metric deltas.",
-  },
-]
-
-const VIVA_QUESTIONS = [
-  {
-    q: "Why is RefactorMind 'Review-First' instead of auto-applying refactors?",
-    a: "Automated refactoring tools that silently modify code introduce subtle logic bugs, break runtime expectations, and erode developer trust. RefactorMind guarantees that no file is ever modified without explicit user approval, creates an immutable backup snapshot before writing, and guarantees that 1-click Undo always works.",
-  },
-  {
-    q: "How does RefactorMind detect duplicate code without high CPU overhead?",
-    a: "We tokenize source files (ignoring comments and whitespace) and slide a token window (default 6 tokens) using the Rabin-Karp rolling hash algorithm. Identical hash matches across different files or functions identify duplicated blocks in O(N) linear time.",
-  },
-  {
-    q: "How does the Truthfulness Rule prevent hallucinated validation passes?",
-    a: "Standard LLM tools often tell users 'All tests passed!' even when no tests exist. RefactorMind inspects the repository for real test suites (e.g. pytest, vitest). If no tests exist, the system outputs status 'limited' with the message 'Validation limited: no test suite configured' — never fabricating false test passes.",
-  },
-  {
-    q: "How are prompt injection attacks and secret leaks prevented?",
-    a: "Before passing code to any AI provider, our Secret Redaction engine scans the text with high-entropy regex patterns to replace passwords, API keys, and tokens with [REDACTED_SECRET]. Untrusted source text is enclosed in strict boundary tokens with system prompts commanding the model to treat the text strictly as untrusted source code data.",
-  },
-]
-
 export function ArchitecturePage() {
+  const [stages, setStages] = useState<PipelineStageDoc[]>([])
+  const [vivaQuestions, setVivaQuestions] = useState<VivaQuestion[]>([])
   const [activeStage, setActiveStage] = useState<number>(1)
   const [expandedViva, setExpandedViva] = useState<number | null>(0)
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let isMounted = true
+    async function loadArchitecture() {
+      setIsLoading(true)
+      try {
+        const spec = await apiClient.getArchitectureSpec()
+        if (!isMounted) return
+        setStages(spec.stages)
+        setVivaQuestions(spec.viva_questions)
+        if (spec.stages.length > 0) setActiveStage(spec.stages[0].id)
+      } catch (err: any) {
+        if (isMounted) setError(err.message || "Failed to load architecture spec from SQLite.")
+      } finally {
+        if (isMounted) setIsLoading(false)
+      }
+    }
+    loadArchitecture()
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  if (isLoading) {
+    return (
+      <div className="py-24 text-center space-y-3 max-w-md mx-auto">
+        <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-indigo)] mx-auto" />
+        <p className="text-xs text-[var(--text-muted)] font-mono">Loading architecture blueprint from SQLite...</p>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="py-24 text-center space-y-3 max-w-md mx-auto">
+        <AlertTriangle className="h-10 w-10 text-[var(--severity-critical)] mx-auto" />
+        <p className="text-sm font-semibold text-[var(--text-primary)]">{error}</p>
+      </div>
+    )
+  }
+
+  const currentStage = stages.find((s) => s.id === activeStage) || stages[0]
 
   return (
     <div className="space-y-8 max-w-6xl mx-auto py-4">
@@ -168,22 +106,22 @@ export function ArchitecturePage() {
         </Link>
       </div>
 
-      {/* Interactive Animated Pipeline Diagram */}
+      {/* Interactive Pipeline Diagram */}
       <Card glass className="p-6">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-sm font-semibold uppercase tracking-wider text-[var(--text-dim)] font-mono flex items-center gap-2">
             <Zap className="h-4 w-4 text-[var(--brand-indigo)]" />
-            Interactive 6-Stage Execution Pipeline (Click stage to inspect)
+            Interactive {stages.length}-Stage Execution Pipeline (Click stage to inspect)
           </h3>
           <span className="text-xs text-[var(--brand-teal)] font-mono font-semibold">
-            Stage {activeStage} of 6 Selected
+            Stage {activeStage} of {stages.length} Selected
           </span>
         </div>
 
         {/* Pipeline Nodes Flow */}
         <div className="grid grid-cols-2 md:grid-cols-6 gap-2 text-center">
-          {PIPELINE_STAGES.map((stg) => {
-            const Icon = stg.icon
+          {stages.map((stg) => {
+            const Icon = ICON_MAP[stg.icon_name] || Cpu
             const isActive = activeStage === stg.id
 
             return (
@@ -207,7 +145,7 @@ export function ArchitecturePage() {
                 </div>
                 <div>
                   <h4 className="text-xs font-bold text-[var(--text-primary)]">
-                    {stg.title.split(". ")[1]}
+                    {stg.title.split(". ")[1] || stg.title}
                   </h4>
                   <span className="text-[10px] text-[var(--text-dim)] font-mono line-clamp-1">
                     {stg.subtitle}
@@ -228,10 +166,8 @@ export function ArchitecturePage() {
         </div>
 
         {/* Active Stage Inspector Box */}
-        {(() => {
-          const current = PIPELINE_STAGES.find((s) => s.id === activeStage)!
-          const Icon = current.icon
-
+        {currentStage && (() => {
+          const Icon = ICON_MAP[currentStage.icon_name] || Cpu
           return (
             <div className="mt-6 p-5 rounded-app bg-[var(--bg-elevated)] border border-token space-y-4 animate-in fade-in-50">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-token pb-3">
@@ -241,15 +177,15 @@ export function ArchitecturePage() {
                   </div>
                   <div>
                     <h3 className="text-base font-bold text-[var(--text-primary)]">
-                      {current.title}
+                      {currentStage.title}
                     </h3>
                     <p className="text-xs text-[var(--brand-teal)] font-mono">
-                      Underlying Tech: {current.tech}
+                      Underlying Tech: {currentStage.tech}
                     </p>
                   </div>
                 </div>
                 <Badge variant="brand" className="font-mono text-xs">
-                  Stage {current.id} Architectural Blueprint
+                  Stage {currentStage.id} Architectural Blueprint
                 </Badge>
               </div>
 
@@ -259,7 +195,7 @@ export function ArchitecturePage() {
                     Implementation Specifications
                   </h4>
                   <ul className="space-y-1.5 text-xs text-[var(--text-muted)]">
-                    {current.details.map((d, i) => (
+                    {currentStage.details.map((d, i) => (
                       <li key={i} className="flex items-start gap-2">
                         <CheckCircle2 className="h-3.5 w-3.5 text-[var(--semantic-success)] shrink-0 mt-0.5" />
                         <span>{d}</span>
@@ -274,7 +210,7 @@ export function ArchitecturePage() {
                     Examiner / Viva Defense Note
                   </span>
                   <p className="text-xs text-[var(--text-primary)] leading-relaxed italic">
-                    "{current.vivaNote}"
+                    "{currentStage.viva_note}"
                   </p>
                 </div>
               </div>
@@ -292,18 +228,18 @@ export function ArchitecturePage() {
               Academic Viva Defense Q&A Preparation
             </h3>
             <p className="text-xs text-[var(--text-muted)]">
-              Anticipated examiner questions and rigorous technical defenses for Group 194.
+              Anticipated examiner questions and rigorous technical defenses stored in SQLite.
             </p>
           </div>
         </div>
 
         <div className="space-y-2">
-          {VIVA_QUESTIONS.map((item, idx) => {
+          {vivaQuestions.map((item, idx) => {
             const isExpanded = expandedViva === idx
 
             return (
               <div
-                key={idx}
+                key={item.id}
                 className="rounded-app-sm border border-token bg-[var(--bg-elevated)] overflow-hidden transition-all"
               >
                 <button
@@ -312,7 +248,7 @@ export function ArchitecturePage() {
                 >
                   <span className="flex items-center gap-2">
                     <HelpCircle className="h-4 w-4 text-[var(--brand-indigo)] shrink-0" />
-                    {item.q}
+                    {item.question}
                   </span>
                   {isExpanded ? (
                     <ChevronUp className="h-4 w-4 text-[var(--text-dim)] shrink-0" />
@@ -323,45 +259,12 @@ export function ArchitecturePage() {
 
                 {isExpanded && (
                   <div className="p-3.5 pt-0 text-xs text-[var(--text-muted)] leading-relaxed border-t border-subtle bg-[var(--bg-surface)]">
-                    {item.a}
+                    {item.answer}
                   </div>
                 )}
               </div>
             )
           })}
-        </div>
-      </Card>
-
-      {/* Academic Theoretical Foundations */}
-      <Card glass className="p-6 space-y-3">
-        <h3 className="text-sm font-bold uppercase tracking-wider text-[var(--text-dim)] font-mono">
-          Theoretical & Literature Foundations
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-          <div className="p-3 rounded-app-sm bg-[var(--bg-elevated)] border border-token">
-            <span className="font-bold text-[var(--brand-indigo)]">Thomas McCabe (1976)</span>
-            <p className="text-[11px] text-[var(--text-muted)] mt-1">
-              "A Complexity Measure" — Formalized cyclomatic path counting via directed control graphs.
-            </p>
-          </div>
-          <div className="p-3 rounded-app-sm bg-[var(--bg-elevated)] border border-token">
-            <span className="font-bold text-[var(--brand-indigo)]">Martin Fowler (1999)</span>
-            <p className="text-[11px] text-[var(--text-muted)] mt-1">
-              "Refactoring: Improving the Design of Existing Code" — Cataloged code smells and extract-method patterns.
-            </p>
-          </div>
-          <div className="p-3 rounded-app-sm bg-[var(--bg-elevated)] border border-token">
-            <span className="font-bold text-[var(--brand-indigo)]">Robert C. Martin (2002)</span>
-            <p className="text-[11px] text-[var(--text-muted)] mt-1">
-              "Agile Software Development: Principles, Patterns, and Practices" — Formulated SOLID principles.
-            </p>
-          </div>
-          <div className="p-3 rounded-app-sm bg-[var(--bg-elevated)] border border-token">
-            <span className="font-bold text-[var(--brand-indigo)]">G. Ann Campbell (2017)</span>
-            <p className="text-[11px] text-[var(--text-muted)] mt-1">
-              "Cognitive Complexity" — Developed nesting penalties to reflect human mental reading effort.
-            </p>
-          </div>
         </div>
       </Card>
     </div>

@@ -39,32 +39,6 @@ export function SuggestionReviewPage() {
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null)
   const [statusNotice, setStatusNotice] = useState<string | null>(null)
 
-  const getUserSettings = () => {
-    try {
-      const raw = localStorage.getItem("refactormind_settings")
-      if (raw) return JSON.parse(raw)
-    } catch {
-      // ignore invalid JSON
-    }
-    return { aiProvider: "auto", beginnerMode: true }
-  }
-
-  const deriveModifiedCode = (s: Suggestion, orig: string, ruleId: string): string => {
-    if (s.modified_code && s.modified_code.trim()) {
-      return s.modified_code
-    }
-    if (s.unified_diff) {
-      const added = s.unified_diff
-        .split("\n")
-        .filter((line) => line.startsWith("+") && !line.startsWith("+++"))
-        .map((line) => line.substring(1))
-      if (added.length > 0) {
-        return added.join("\n")
-      }
-    }
-    return `# No diff lines returned for ${ruleId}\n${orig}`
-  }
-
   const loadSuggestion = async (providerOverride?: string) => {
     setIsLoading(true)
     setError(null)
@@ -83,14 +57,14 @@ export function SuggestionReviewPage() {
       }
 
       setFinding(f)
-      const userCfg = getUserSettings()
+      const userCfg = await apiClient.getSettings().catch(() => null)
       const preferredProvider =
         providerOverride ||
-        (userCfg.aiProvider === "offline" ? "offline_demo" : "auto")
+        (userCfg?.ai_provider === "offline_demo" ? "offline_demo" : "auto")
 
       const s = await apiClient.createSuggestion(f.id, {
         provider: preferredProvider,
-        beginner_mode: userCfg.beginnerMode ?? true,
+        beginner_mode: userCfg?.beginner_mode ?? true,
       })
       setSuggestion(s)
       setDecision(s.status)
@@ -111,14 +85,30 @@ export function SuggestionReviewPage() {
     loadSuggestion()
   }, [id])
 
+  const deriveModifiedCode = (s: Suggestion, orig: string, ruleId: string): string => {
+    if (s.modified_code && s.modified_code.trim()) {
+      return s.modified_code
+    }
+    if (s.unified_diff) {
+      const added = s.unified_diff
+        .split("\n")
+        .filter((line) => line.startsWith("+") && !line.startsWith("+++"))
+        .map((line) => line.substring(1))
+      if (added.length > 0) {
+        return added.join("\n")
+      }
+    }
+    return `# No diff lines returned for ${ruleId}\n${orig}`
+  }
+
   const handleRegenerate = async (provider: "gemini" | "offline_demo") => {
     if (!finding || !suggestion) return
     setIsRegenerating(true)
     try {
-      const userCfg = getUserSettings()
+      const userCfg = await apiClient.getSettings().catch(() => null)
       const s = await apiClient.regenerateSuggestion(suggestion.id, {
         provider,
-        beginner_mode: userCfg.beginnerMode ?? true,
+        beginner_mode: userCfg?.beginner_mode ?? true,
       })
       setSuggestion(s)
       setDecision(s.status)

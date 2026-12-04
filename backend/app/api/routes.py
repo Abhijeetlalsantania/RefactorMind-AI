@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, 
 from sqlalchemy.orm import Session
 from backend.app.core.database import get_db
 from backend.app.core.config import settings, TEMP_WORKSPACE_DIR
+from backend.app.core.seed import seed_reference_data_only, DEFAULT_EXCLUSIONS
 from backend.app.models import (
     Project,
     RepositorySnapshot,
@@ -18,6 +19,12 @@ from backend.app.models import (
     Suggestion,
     ValidationResult,
     AuditEvent,
+    AppSetting,
+    SampleBenchmark,
+    AntiPatternGuide,
+    GlossaryTerm,
+    PipelineStageDoc,
+    VivaQuestion,
 )
 from backend.app.schemas import (
     ProjectCreate,
@@ -31,6 +38,11 @@ from backend.app.schemas import (
     QuickScanResponse,
     AuditEventResponse,
     DecisionRequest,
+    EngineSettingsSchema,
+    SampleBenchmarkResponse,
+    AntiPatternGuideResponse,
+    GlossaryTermResponse,
+    ArchitectureSpecResponse,
 )
 from backend.app.services.intake.scanner import (
     extract_zip_snapshot,
@@ -215,8 +227,9 @@ def trigger_analysis_run(
     db.commit()
     db.refresh(run)
 
-    # Enqueue background task
-    JobQueue.enqueue_analysis(run.id)
+    # Enqueue background task with SQLite-configured thresholds
+    custom_thresholds = _load_detector_thresholds(db)
+    JobQueue.enqueue_analysis(run.id, custom_thresholds=custom_thresholds)
 
     return run
 
@@ -683,13 +696,14 @@ def run_validation(suggestion_id: str, db: Session = Depends(get_db)):
     if not code_to_validate:
         raise HTTPException(status_code=400, detail="No code candidate or snapshot file available to validate.")
 
+    cfg = _get_or_init_settings(db)
     # Execute isolated sandboxed validation
     val_out = run_sandboxed_validation(
         file_content=code_to_validate,
         file_name=Path(finding.file_path).name,
         language=finding.language,
         repo_directory=snapshot_path,
-        timeout_seconds=10,
+        timeout_seconds=cfg.sandbox_timeout_sec or 10,
     )
 
     val = ValidationResult(
@@ -718,7 +732,7 @@ def get_validation(val_id: str, db: Session = Depends(get_db)):
 # 5. Quick Scan (Snippet without project)
 # ----------------------------------------------------
 @router.post("/quick-scan", response_model=QuickScanResponse)
-def quick_scan(req: QuickScanRequest):
+def quick_scan(req: QuickScanRequest, db: Session = Depends(get_db)):
     code = req.code
     lang = req.language.lower()
     total_lines = len(code.splitlines())
@@ -735,7 +749,7 @@ def quick_scan(req: QuickScanRequest):
         "total_lines": total_lines,
     }
 
-    registry = DetectorRegistry()
+    registry = DetectorRegistry(custom_thresholds=_load_detector_thresholds(db))
     drafts = registry.run_all(analysis_context)
     ranked = score_and_rank_findings(drafts)
     health, grade = calculate_code_health_score(ranked, total_lines)
@@ -899,3 +913,95 @@ def get_latest_report(
 @router.get("/audit", response_model=list[AuditEventResponse])
 def get_audit_trail(db: Session = Depends(get_db)):
     return db.query(AuditEvent).order_by(AuditEvent.timestamp.desc()).limit(100).all()
+
+
+# ----------------------------------------------------
+# 7. SQLite Engine Settings, Sample Catalog & Knowledge Base
+# ----------------------------------------------------
+def _get_or_init_settings(db: Session) -> AppSetting:
+    cfg = db.query(AppSetting).filter(AppSetting.id == "default").first()
+    if not cfg:
+        seed_reference_data_only(db)
+        cfg = db.query(AppSetting).filter(AppSetting.id == "default").first()
+    return cfg
+
+
+def _load_detector_thresholds(db: Session) -> dict[str, dict[str, int]]:
+    cfg = _get_or_init_settings(db)
+    return {
+        "LONG_METHOD": {"loc_threshold": cfg.max_lines_method},
+        "DEEP_NESTING": {"nesting_threshold": cfg.max_nesting_depth},
+        "EXCESSIVE_COUPLING": {"coupling_threshold": cfg.max_coupling},
+        "LONG_PARAMETER_LIST": {"param_threshold": cfg.max_parameters},
+    }
+
+
+@router.get("/settings", response_model=EngineSettingsSchema)
+def get_engine_settings(db: Session = Depends(get_db)):
+    return _get_or_init_settings(db)
+
+
+@router.put("/settings", response_model=EngineSettingsSchema)
+def update_engine_settings(payload: EngineSettingsSchema, db: Session = Depends(get_db)):
+    cfg = _get_or_init_settings(db)
+    cfg.ai_provider = payload.ai_provider
+    cfg.beginner_mode = payload.beginner_mode
+    cfg.max_lines_method = payload.max_lines_method
+    cfg.max_complexity = payload.max_complexity
+    cfg.max_nesting_depth = payload.max_nesting_depth
+    cfg.max_parameters = payload.max_parameters
+    cfg.max_coupling = payload.max_coupling
+    cfg.sandbox_timeout_sec = payload.sandbox_timeout_sec
+    cfg.exclusions = payload.exclusions
+    db.commit()
+    db.refresh(cfg)
+    return cfg
+
+
+@router.post("/settings/reset", response_model=EngineSettingsSchema)
+def reset_engine_settings(db: Session = Depends(get_db)):
+    cfg = _get_or_init_settings(db)
+    has_gemini = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    cfg.ai_provider = "gemini" if has_gemini else "offline_demo"
+    cfg.beginner_mode = True
+    cfg.max_lines_method = 50
+    cfg.max_complexity = 10
+    cfg.max_nesting_depth = 3
+    cfg.max_parameters = 5
+    cfg.max_coupling = 10
+    cfg.sandbox_timeout_sec = 10
+    cfg.exclusions = list(DEFAULT_EXCLUSIONS)
+    db.commit()
+    db.refresh(cfg)
+    return cfg
+
+
+@router.get("/samples", response_model=list[SampleBenchmarkResponse])
+def list_sample_benchmarks(db: Session = Depends(get_db)):
+    if db.query(SampleBenchmark).count() == 0:
+        seed_reference_data_only(db)
+    return db.query(SampleBenchmark).order_by(SampleBenchmark.sample_key.desc()).all()
+
+
+@router.get("/knowledge/anti-patterns", response_model=list[AntiPatternGuideResponse])
+def list_anti_patterns(db: Session = Depends(get_db)):
+    if db.query(AntiPatternGuide).count() == 0:
+        seed_reference_data_only(db)
+    return db.query(AntiPatternGuide).order_by(AntiPatternGuide.display_order.asc()).all()
+
+
+@router.get("/knowledge/glossary", response_model=list[GlossaryTermResponse])
+def list_glossary_terms(db: Session = Depends(get_db)):
+    if db.query(GlossaryTerm).count() == 0:
+        seed_reference_data_only(db)
+    return db.query(GlossaryTerm).order_by(GlossaryTerm.term.asc()).all()
+
+
+@router.get("/knowledge/architecture", response_model=ArchitectureSpecResponse)
+def get_architecture_spec(db: Session = Depends(get_db)):
+    if db.query(PipelineStageDoc).count() == 0 or db.query(VivaQuestion).count() == 0:
+        seed_reference_data_only(db)
+    stages = db.query(PipelineStageDoc).order_by(PipelineStageDoc.id.asc()).all()
+    viva = db.query(VivaQuestion).order_by(VivaQuestion.display_order.asc()).all()
+    return ArchitectureSpecResponse(stages=stages, viva_questions=viva)
+

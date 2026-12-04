@@ -24,7 +24,17 @@ class Settings(BaseModel):
     PROJECT_NAME: str = "RefactorMind AI"
     VERSION: str = "0.2.0"
     API_V1_STR: str = "/api"
-    DATABASE_URL: str = os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR / 'refactormind.db'}")
+    DATABASE_URL: str = f"sqlite:///{(WORKSPACE_ROOT / 'refactormind.db').as_posix()}"
+
+    def model_post_init(self, __context) -> None:
+        env_url = os.getenv("DATABASE_URL", "").strip()
+        if env_url:
+            # Resolve relative sqlite URLs against WORKSPACE_ROOT so cwd never splits DBs
+            if env_url.startswith("sqlite:///./"):
+                rel_path = env_url.removeprefix("sqlite:///./")
+                self.DATABASE_URL = f"sqlite:///{(WORKSPACE_ROOT / rel_path).as_posix()}"
+            else:
+                self.DATABASE_URL = env_url
     
     # Storage & Limits
     MAX_UPLOAD_SIZE_BYTES: int = 50 * 1024 * 1024  # 50 MB

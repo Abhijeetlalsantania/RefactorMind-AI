@@ -1,4 +1,4 @@
-import { useState, useRef } from "react"
+import { useState, useRef, useEffect } from "react"
 import { useNavigate } from "react-router-dom"
 import {
   Upload,
@@ -10,30 +10,44 @@ import {
   CheckCircle2,
   Loader2,
   AlertCircle,
-  FileCode2,
   Sparkles,
-  Zap,
-  RefreshCw
+  Zap
 } from "lucide-react"
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/Card"
 import { Button } from "@/components/ui/Button"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/Tabs"
 import { ScoreRing } from "@/components/ui/ScoreRing"
 import { SeverityBadge } from "@/components/ui/SeverityBadge"
-import { apiClient, type QuickScanResponse, type Finding } from "@/lib/api-client"
+import { apiClient, type QuickScanResponse, type SampleBenchmark } from "@/lib/api-client"
 
 export function NewScanPage() {
   const navigate = useNavigate()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [activeTab, setActiveTab] = useState("samples")
+  const [samples, setSamples] = useState<SampleBenchmark[]>([])
+  const [loadingSamples, setLoadingSamples] = useState(true)
   const [githubUrl, setGithubUrl] = useState("")
   const [projectName, setProjectName] = useState("")
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
-  const [snippetCode, setSnippetCode] = useState(
-    `# Paste legacy Python or JS snippet here\ndef calculate_order(items, user_id, tax_rate, discount_code, currency, shipping_address, is_gift):\n    # Long parameter list and magic numbers\n    total = 0\n    for item in items:\n        if item["price"] > 1000:\n            total += item["price"] * 0.85\n        else:\n            total += item["price"] * 86400 * 0.05\n    try:\n        save_to_database(total)\n    except:\n        pass # Broad except\n    return total`
-  )
+  const [snippetCode, setSnippetCode] = useState("")
   const [snippetLang, setSnippetLang] = useState<"python" | "javascript">("python")
+
+  useEffect(() => {
+    let isMounted = true
+    apiClient
+      .getSamples()
+      .then((data) => {
+        if (isMounted) setSamples(data)
+      })
+      .catch(() => null)
+      .finally(() => {
+        if (isMounted) setLoadingSamples(false)
+      })
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
   // Scanning & Polling state
   const [isScanning, setIsScanning] = useState(false)
@@ -356,61 +370,52 @@ export function NewScanPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="grid sm:grid-cols-2 gap-4">
-              <div className="p-4 rounded-app border border-token bg-[var(--bg-surface)] hover:border-[var(--brand-indigo)] transition-colors flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-mono px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--brand-indigo)] font-semibold">
-                      Python 3
-                    </span>
-                    <span className="text-xs text-[var(--text-dim)]">1,358 lines</span>
-                  </div>
-                  <h4 className="font-bold text-[var(--text-primary)]">legacy_shop_py</h4>
-                  <p className="text-xs text-[var(--text-muted)] mt-1">
-                    E-commerce backend monolith with planted God Class, deep nesting, magic numbers, and duplicate logic.
-                  </p>
-                  <div className="flex flex-wrap gap-1 mt-3">
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-dim)]">12 smells</span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-dim)]">Ground-truth ready</span>
-                  </div>
+              {loadingSamples ? (
+                <div className="col-span-2 py-8 text-center">
+                  <Loader2 className="h-6 w-6 animate-spin text-[var(--brand-indigo)] mx-auto" />
                 </div>
-                <Button
-                  variant="default"
-                  size="sm"
-                  className="mt-4 w-full gap-2"
-                  onClick={() => handleStartSampleScan("legacy_shop_py", "Legacy Shop Monolith (Python)")}
-                >
-                  Scan Legacy Shop
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              </div>
-
-              <div className="p-4 rounded-app border border-token bg-[var(--bg-surface)] hover:border-[var(--brand-teal)] transition-colors flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-mono px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--brand-teal)] font-semibold">
-                      JavaScript / Node
-                    </span>
-                    <span className="text-xs text-[var(--text-dim)]">1,036 lines</span>
-                  </div>
-                  <h4 className="font-bold text-[var(--text-primary)]">legacy_cart_js</h4>
-                  <p className="text-xs text-[var(--text-muted)] mt-1">
-                    Frontend shopping cart module with long functions, uncalled dead routines, and circular coupling.
-                  </p>
-                  <div className="flex flex-wrap gap-1 mt-3">
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-dim)]">11 smells</span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-dim)]">Tree-sitter / Regex</span>
-                  </div>
+              ) : samples.length === 0 ? (
+                <div className="col-span-2 py-8 text-center text-xs text-[var(--text-muted)]">
+                  No benchmark records found in SQLite catalog.
                 </div>
-                <Button
-                  variant="default"
-                  size="sm"
-                  className="mt-4 w-full gap-2"
-                  onClick={() => handleStartSampleScan("legacy_cart_js", "Legacy Cart Module (JavaScript)")}
-                >
-                  Scan Legacy Cart
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              </div>
+              ) : (
+                samples.map((smp) => (
+                  <div
+                    key={smp.id}
+                    className="p-4 rounded-app border border-token bg-[var(--bg-surface)] hover:border-[var(--brand-indigo)] transition-colors flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-mono px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--brand-indigo)] font-semibold">
+                          {smp.language_label}
+                        </span>
+                        <span className="text-xs text-[var(--text-dim)]">{smp.lines_of_code} lines</span>
+                      </div>
+                      <h4 className="font-bold text-[var(--text-primary)]">{smp.sample_key}</h4>
+                      <p className="text-xs text-[var(--text-muted)] mt-1">{smp.description}</p>
+                      <div className="flex flex-wrap gap-1 mt-3">
+                        {smp.tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-dim)]"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <Button
+                      variant="default"
+                      size="sm"
+                      className="mt-4 w-full gap-2"
+                      onClick={() => handleStartSampleScan(smp.sample_key, smp.title)}
+                    >
+                      Scan {smp.title}
+                      <ArrowRight className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ))
+              )}
             </CardContent>
           </Card>
         </TabsContent>
@@ -541,6 +546,23 @@ export function NewScanPage() {
                 </CardDescription>
               </div>
               <div className="flex items-center gap-2">
+                {samples.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const match =
+                        samples.find((s) => s.example_language === snippetLang) || samples[0]
+                      if (match) {
+                        setSnippetCode(match.example_snippet)
+                        setSnippetLang(match.example_language as "python" | "javascript")
+                      }
+                    }}
+                  >
+                    <Sparkles className="h-3.5 w-3.5 mr-1 text-[var(--brand-indigo)]" />
+                    Load Example
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant={snippetLang === "python" ? "default" : "ghost"}
@@ -562,6 +584,7 @@ export function NewScanPage() {
                 rows={12}
                 value={snippetCode}
                 onChange={(e) => setSnippetCode(e.target.value)}
+                placeholder="Paste Python or JavaScript code here, or click 'Load Example' to pull a sample snippet from SQLite..."
                 className="w-full font-mono text-xs p-4 rounded-app border border-token bg-[var(--bg-surface)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand-indigo)] leading-relaxed"
                 spellCheck={false}
               />

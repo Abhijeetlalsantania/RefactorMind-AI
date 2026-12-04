@@ -5,6 +5,7 @@ SQLAlchemy ORM models for RefactorMind AI.
 from datetime import datetime, timezone
 import uuid
 from sqlalchemy import (
+    Boolean,
     Column,
     String,
     Integer,
@@ -159,4 +160,84 @@ class AuditEvent(Base):
     timestamp = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     project = relationship("Project", back_populates="audit_events")
+
+
+class AppSetting(Base):
+    __tablename__ = "engine_settings"
+
+    id = Column(String, primary_key=True, default="default")
+    ai_provider = Column(String, default="gemini")  # gemini, offline_demo
+    beginner_mode = Column(Boolean, default=True)
+    max_lines_method = Column(Integer, default=50)
+    max_complexity = Column(Integer, default=10)
+    max_nesting_depth = Column(Integer, default=3)
+    max_parameters = Column(Integer, default=5)
+    max_coupling = Column(Integer, default=10)
+    sandbox_timeout_sec = Column(Integer, default=10)
+    exclusions = Column(JSON, default=list)
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class SampleBenchmark(Base):
+    __tablename__ = "sample_benchmarks"
+
+    id = Column(String, primary_key=True, default=generate_uuid)
+    sample_key = Column(String, unique=True, nullable=False)
+    title = Column(String, nullable=False)
+    language_label = Column(String, nullable=False)
+    lines_of_code = Column(Integer, default=0)
+    smells_summary = Column(String, nullable=False)
+    description = Column(Text, nullable=False)
+    tags = Column(JSON, default=list)
+    accent_color = Column(String, default="indigo")
+    example_snippet = Column(Text, nullable=False)
+    example_language = Column(String, default="python")
+
+
+class AntiPatternGuide(Base):
+    __tablename__ = "anti_pattern_guides"
+
+    id = Column(String, primary_key=True)
+    name = Column(String, nullable=False)
+    category = Column(String, nullable=False)
+    severity = Column(String, nullable=False)
+    confidence = Column(String, nullable=False)
+    what_is_it = Column(Text, nullable=False)
+    beginner_analogy = Column(Text, nullable=False)
+    why_it_hurts = Column(Text, nullable=False)
+    when_its_ok = Column(Text, nullable=False)
+    metric_rule = Column(Text, nullable=False)
+    before_code = Column(Text, nullable=False)
+    after_code = Column(Text, nullable=False)
+    display_order = Column(Integer, default=0)
+
+
+class GlossaryTerm(Base):
+    __tablename__ = "glossary_terms"
+
+    id = Column(String, primary_key=True, default=generate_uuid)
+    term = Column(String, unique=True, nullable=False)
+    definition = Column(Text, nullable=False)
+
+
+class PipelineStageDoc(Base):
+    __tablename__ = "pipeline_stages"
+
+    id = Column(Integer, primary_key=True)
+    title = Column(String, nullable=False)
+    subtitle = Column(String, nullable=False)
+    icon_name = Column(String, nullable=False)
+    tech = Column(String, nullable=False)
+    details = Column(JSON, default=list)
+    viva_note = Column(Text, nullable=False)
+
+
+class VivaQuestion(Base):
+    __tablename__ = "viva_questions"
+
+    id = Column(String, primary_key=True, default=generate_uuid)
+    question = Column(Text, nullable=False)
+    answer = Column(Text, nullable=False)
+    display_order = Column(Integer, default=0)
+
 
