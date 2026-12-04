@@ -16,6 +16,7 @@ class AIProposal(BaseModel):
     affected_symbols: list[str] = Field(default_factory=list)
     unified_diff: str
     modified_code: str
+    provider_used: str = "offline_demo"
 
 
 class BaseAIProvider(ABC):

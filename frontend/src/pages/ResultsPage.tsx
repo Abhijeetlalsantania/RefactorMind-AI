@@ -73,7 +73,7 @@ export function ResultsPage() {
       setError(null)
       try {
         let runData: AnalysisRun | null = null
-        if (!id || id === "run-101" || id === "latest") {
+        if (!id || id === "latest") {
           runData = await apiClient.getLatestRun()
         } else {
           runData = await apiClient.getAnalysisRun(id)
@@ -130,11 +130,8 @@ export function ResultsPage() {
         if (isMounted) setFindingSnippet(res.bounded_snippet || res.full_content)
       })
       .catch(() => {
-        // Fallback snippet
         if (isMounted) {
-          setFindingSnippet(
-            `# Source snippet for ${selectedFinding.file_path}:${selectedFinding.line_start}\n# AST detection rule: ${selectedFinding.rule_id}\n\ndef ${selectedFinding.affected_symbol || "process_routine"}():\n    # Smells detected in line range ${selectedFinding.line_start}-${selectedFinding.line_end}\n    pass`
-          )
+          setFindingSnippet("// Unable to load source snippet from backend snapshot.")
         }
       })
 
@@ -656,14 +653,14 @@ export function ResultsPage() {
             </p>
             <div className="p-6 rounded-app border border-token bg-[var(--bg-surface)] text-center space-y-4">
               <div className="flex flex-wrap justify-center gap-4">
-                {hotspotList.slice(0, 4).map(([f]) => (
+                {hotspotList.slice(0, 4).map(([f, data]) => (
                   <div
                     key={f}
                     className="p-3 rounded-app-sm border border-token bg-[var(--bg-elevated)] font-mono text-xs flex items-center gap-2 shadow-sm"
                   >
                     <FileCode2 className="h-4 w-4 text-[var(--brand-indigo)]" />
                     <span className="font-semibold text-[var(--text-primary)]">{f}</span>
-                    <span className="text-[10px] text-[var(--brand-teal)] font-mono">Eff: 6-9</span>
+                    <span className="text-[10px] text-[var(--brand-teal)] font-mono">{data.count} smells</span>
                   </div>
                 ))}
               </div>
@@ -738,7 +735,7 @@ export function ResultsPage() {
 
             <div className="grid sm:grid-cols-3 gap-4">
               <a
-                href={`/api/analysis-runs/${run.id}/report?format=html`}
+                href={apiClient.getRunReportUrl(run.id, "html")}
                 target="_blank"
                 rel="noreferrer"
                 className="p-5 rounded-app border border-token bg-[var(--bg-surface)] hover:border-[var(--brand-indigo)] transition-all text-center space-y-3 block"
@@ -756,7 +753,7 @@ export function ResultsPage() {
               </a>
 
               <a
-                href={`/api/analysis-runs/${run.id}/report?format=csv`}
+                href={apiClient.getRunReportUrl(run.id, "csv")}
                 download={`refactormind_findings_${run.id.slice(0, 8)}.csv`}
                 className="p-5 rounded-app border border-token bg-[var(--bg-surface)] hover:border-[var(--brand-teal)] transition-all text-center space-y-3 block"
               >
@@ -773,7 +770,7 @@ export function ResultsPage() {
               </a>
 
               <a
-                href={`/api/analysis-runs/${run.id}/report?format=json`}
+                href={apiClient.getRunReportUrl(run.id, "json")}
                 target="_blank"
                 rel="noreferrer"
                 className="p-5 rounded-app border border-token bg-[var(--bg-surface)] hover:border-[var(--brand-indigo)] transition-all text-center space-y-3 block"

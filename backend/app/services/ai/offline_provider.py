@@ -155,5 +155,6 @@ class OfflineDemoProvider(BaseAIProvider):
             affected_symbols=[evidence.get("metric", rule_id)],
             unified_diff=diff,
             modified_code=modified,
+            provider_used="offline_demo",
         )
 

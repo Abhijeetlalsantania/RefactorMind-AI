@@ -237,6 +237,88 @@ def get_latest_analysis_run(db: Session = Depends(get_db)):
     return run
 
 
+@router.get("/analysis-runs/compare")
+def compare_analysis_runs(
+    base_run_id: str = Query(..., description="Earlier baseline run ID"),
+    target_run_id: str = Query(..., description="Target subsequent run ID"),
+    db: Session = Depends(get_db),
+):
+    base_run = db.query(AnalysisRun).filter(AnalysisRun.id == base_run_id).first()
+    target_run = db.query(AnalysisRun).filter(AnalysisRun.id == target_run_id).first()
+
+    if not base_run or not target_run:
+        raise HTTPException(status_code=404, detail="One or both analysis runs could not be found.")
+
+    base_findings = db.query(Finding).filter(Finding.run_id == base_run_id).all()
+    target_findings = db.query(Finding).filter(Finding.run_id == target_run_id).all()
+
+    # Match findings by (rule_id, file_path, line_start)
+    def finding_key(f):
+        return (f.rule_id, f.file_path, f.line_start)
+
+    base_keys = {finding_key(f): f for f in base_findings}
+    target_keys = {finding_key(f): f for f in target_findings}
+
+    resolved_keys = set(base_keys.keys()) - set(target_keys.keys())
+    new_keys = set(target_keys.keys()) - set(base_keys.keys())
+    persisting_keys = set(base_keys.keys()) & set(target_keys.keys())
+
+    resolved_findings = [
+        {
+            "id": base_keys[k].id,
+            "rule_id": base_keys[k].rule_id,
+            "severity": base_keys[k].severity,
+            "file_path": base_keys[k].file_path,
+            "line_start": base_keys[k].line_start,
+            "description": base_keys[k].description,
+        }
+        for k in resolved_keys
+    ]
+
+    new_findings = [
+        {
+            "id": target_keys[k].id,
+            "rule_id": target_keys[k].rule_id,
+            "severity": target_keys[k].severity,
+            "file_path": target_keys[k].file_path,
+            "line_start": target_keys[k].line_start,
+            "description": target_keys[k].description,
+        }
+        for k in new_keys
+    ]
+
+    score_delta = round(target_run.health_score - base_run.health_score, 1)
+    debt_delta = round(target_run.tech_debt_hours - base_run.tech_debt_hours, 1)
+
+    return {
+        "base_run": {
+            "id": base_run.id,
+            "health_score": base_run.health_score,
+            "health_grade": base_run.health_grade,
+            "tech_debt_hours": base_run.tech_debt_hours,
+            "total_findings": len(base_findings),
+            "created_at": base_run.created_at,
+        },
+        "target_run": {
+            "id": target_run.id,
+            "health_score": target_run.health_score,
+            "health_grade": target_run.health_grade,
+            "tech_debt_hours": target_run.tech_debt_hours,
+            "total_findings": len(target_findings),
+            "created_at": target_run.created_at,
+        },
+        "metrics_delta": {
+            "health_score_delta": score_delta,
+            "tech_debt_hours_delta": debt_delta,
+            "resolved_count": len(resolved_keys),
+            "new_count": len(new_keys),
+            "persisting_count": len(persisting_keys),
+        },
+        "resolved_findings": resolved_findings,
+        "new_findings": new_findings,
+    }
+
+
 @router.get("/analysis-runs/{run_id}", response_model=AnalysisRunResponse)
 def get_analysis_run(run_id: str, db: Session = Depends(get_db)):
     if run_id == "latest":
@@ -282,7 +364,7 @@ def get_latest_finding(db: Session = Depends(get_db)):
 
 @router.get("/findings/{finding_id}", response_model=FindingResponse)
 def get_finding(finding_id: str, db: Session = Depends(get_db)):
-    if finding_id == "latest" or finding_id == "find-1":
+    if finding_id == "latest":
         latest = db.query(Finding).order_by(Finding.priority_score.desc()).first()
         if latest:
             return latest
@@ -294,7 +376,7 @@ def get_finding(finding_id: str, db: Session = Depends(get_db)):
 
 @router.get("/findings/{finding_id}/snippet")
 def get_finding_snippet(finding_id: str, db: Session = Depends(get_db)):
-    if finding_id == "latest" or finding_id == "find-1":
+    if finding_id == "latest":
         finding = db.query(Finding).order_by(Finding.priority_score.desc()).first()
     else:
         finding = db.query(Finding).filter(Finding.id == finding_id).first()
@@ -340,6 +422,27 @@ def get_ai_status():
     }
 
 
+def _extract_bounded_excerpt(lines: list[str], line_start: int, line_end: int, max_lines: int = 100) -> str:
+    """Extracts a bounded code excerpt around a finding without blowing LLM payload limits."""
+    start_idx = max(0, line_start - 8)
+    end_idx = min(len(lines), line_end + 8)
+    if end_idx - start_idx > max_lines:
+        end_idx = start_idx + max_lines
+    return "\n".join(lines[start_idx:end_idx])
+
+
+def _resolve_snapshot_root(snapshot: Optional[RepositorySnapshot]) -> Optional[Path]:
+    """Resolves the working directory inside snapshot_path across sample/zip/git layouts."""
+    if not snapshot or not snapshot.snapshot_path:
+        return None
+    base = Path(snapshot.snapshot_path)
+    for sub in ("sample", "extracted", "repo"):
+        candidate = base / sub
+        if candidate.exists() and candidate.is_dir():
+            return candidate
+    return base if base.exists() else None
+
+
 @router.post("/findings/{finding_id}/suggestions", response_model=SuggestionResponse)
 async def create_suggestion(
     finding_id: str,
@@ -347,7 +450,7 @@ async def create_suggestion(
     beginner_mode: bool = Query(False),
     db: Session = Depends(get_db),
 ):
-    if finding_id == "latest" or finding_id == "find-1":
+    if finding_id == "latest":
         finding = db.query(Finding).order_by(Finding.priority_score.desc()).first()
     else:
         finding = db.query(Finding).filter(Finding.id == finding_id).first()
@@ -367,9 +470,7 @@ async def create_suggestion(
     lines = full_content.splitlines() if full_content else []
 
     if lines:
-        start_idx = max(0, finding.line_start - 8)
-        end_idx = min(len(lines), finding.line_end + 8)
-        code_excerpt = "\n".join(lines[start_idx:end_idx])
+        code_excerpt = _extract_bounded_excerpt(lines, finding.line_start, finding.line_end)
     else:
         code_excerpt = f"# Target excerpt for {finding.file_path}\ndef {finding.affected_symbol or 'process'}():\n    pass"
 
@@ -404,7 +505,7 @@ async def create_suggestion(
 
     suggestion = Suggestion(
         finding_id=finding.id,
-        provider=resolved_provider,
+        provider=proposal.provider_used,
         title=proposal.summary,
         rationale=proposal.rationale,
         risks=proposal.risks,
@@ -444,9 +545,7 @@ async def regenerate_suggestion(
     lines = full_content.splitlines() if full_content else []
 
     if lines:
-        start_idx = max(0, finding.line_start - 8)
-        end_idx = min(len(lines), finding.line_end + 8)
-        code_excerpt = "\n".join(lines[start_idx:end_idx])
+        code_excerpt = _extract_bounded_excerpt(lines, finding.line_start, finding.line_end)
     else:
         code_excerpt = f"# Target excerpt for {finding.file_path}\ndef {finding.affected_symbol or 'process'}():\n    pass"
 
@@ -473,7 +572,7 @@ async def regenerate_suggestion(
     if not valid_scope:
         raise HTTPException(status_code=400, detail=f"Patch scope validation failed: {scope_err}")
 
-    sugg.provider = provider
+    sugg.provider = proposal.provider_used
     sugg.title = proposal.summary
     sugg.rationale = proposal.rationale
     sugg.risks = proposal.risks
@@ -501,25 +600,23 @@ def record_decision(suggestion_id: str, req: DecisionRequest, db: Session = Depe
     if not sugg:
         raise HTTPException(status_code=404, detail="Suggestion not found.")
 
-    valid_decisions = {"ACCEPT", "REJECT", "DEFER"}
+    status_map = {"ACCEPT": "ACCEPTED", "REJECT": "REJECTED", "DEFER": "DEFERRED"}
     decision = req.decision.upper()
-    if decision not in valid_decisions:
-        raise HTTPException(status_code=400, detail=f"Invalid decision. Must be one of {valid_decisions}")
+    if decision not in status_map:
+        raise HTTPException(status_code=400, detail=f"Invalid decision. Must be one of {set(status_map.keys())}")
 
-    sugg.status = decision
+    mapped_status = status_map[decision]
+    sugg.status = mapped_status
+    sugg.finding.status = mapped_status
+
     if decision == "ACCEPT":
-        sugg.finding.status = "ACCEPTED"
         # Create backup and apply patch if working file exists
-        if sugg.finding.run and sugg.finding.run.snapshot and sugg.finding.run.snapshot.storage_path:
-            storage_base = Path(sugg.finding.run.snapshot.storage_path)
-            target_path = storage_base / sugg.finding.file_path
+        snapshot_root = _resolve_snapshot_root(sugg.finding.run.snapshot if sugg.finding.run else None)
+        if snapshot_root:
+            target_path = snapshot_root / sugg.finding.file_path
             if target_path.exists() and sugg.modified_code:
                 backup_file_for_finding(sugg.finding.id, target_path)
                 apply_patch_to_file(target_path, sugg.modified_code)
-    elif decision == "REJECT":
-        sugg.finding.status = "REJECTED"
-    elif decision == "DEFER":
-        sugg.finding.status = "DEFERRED"
 
     # Audit log
     audit = AuditEvent(
@@ -546,9 +643,9 @@ def undo_decision(suggestion_id: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Suggestion not found.")
 
     # Restore from backup snapshot if exists
-    if sugg.finding.run and sugg.finding.run.snapshot and sugg.finding.run.snapshot.storage_path:
-        storage_base = Path(sugg.finding.run.snapshot.storage_path)
-        target_path = storage_base / sugg.finding.file_path
+    snapshot_root = _resolve_snapshot_root(sugg.finding.run.snapshot if sugg.finding.run else None)
+    if snapshot_root:
+        target_path = snapshot_root / sugg.finding.file_path
         if target_path.exists():
             restore_file_from_backup(sugg.finding.id, target_path)
 
@@ -575,9 +672,7 @@ def run_validation(suggestion_id: str, db: Session = Depends(get_db)):
 
     # Determine code content to validate
     finding = sugg.finding
-    snapshot_path = None
-    if finding.run and finding.run.snapshot and finding.run.snapshot.storage_path:
-        snapshot_path = Path(finding.run.snapshot.storage_path)
+    snapshot_path = _resolve_snapshot_root(finding.run.snapshot if finding.run else None)
 
     code_to_validate = sugg.modified_code
     if not code_to_validate and snapshot_path:
@@ -586,7 +681,7 @@ def run_validation(suggestion_id: str, db: Session = Depends(get_db)):
             code_to_validate = target_file.read_text(encoding="utf-8")
 
     if not code_to_validate:
-        code_to_validate = f"# Validated stub for {finding.file_path}\ndef {finding.affected_symbol or 'main'}():\n    pass\n"
+        raise HTTPException(status_code=400, detail="No code candidate or snapshot file available to validate.")
 
     # Execute isolated sandboxed validation
     val_out = run_sandboxed_validation(
@@ -743,88 +838,6 @@ def get_run_report(
         return Response(content=html_content, media_type="text/html")
     else:
         return run_data
-
-
-@router.get("/analysis-runs/compare")
-def compare_analysis_runs(
-    base_run_id: str = Query(..., description="Earlier baseline run ID"),
-    target_run_id: str = Query(..., description="Target subsequent run ID"),
-    db: Session = Depends(get_db),
-):
-    base_run = db.query(AnalysisRun).filter(AnalysisRun.id == base_run_id).first()
-    target_run = db.query(AnalysisRun).filter(AnalysisRun.id == target_run_id).first()
-
-    if not base_run or not target_run:
-        raise HTTPException(status_code=404, detail="One or both analysis runs could not be found.")
-
-    base_findings = db.query(Finding).filter(Finding.run_id == base_run_id).all()
-    target_findings = db.query(Finding).filter(Finding.run_id == target_run_id).all()
-
-    # Match findings by (rule_id, file_path, line_start)
-    def finding_key(f):
-        return (f.rule_id, f.file_path, f.line_start)
-
-    base_keys = {finding_key(f): f for f in base_findings}
-    target_keys = {finding_key(f): f for f in target_findings}
-
-    resolved_keys = set(base_keys.keys()) - set(target_keys.keys())
-    new_keys = set(target_keys.keys()) - set(base_keys.keys())
-    persisting_keys = set(base_keys.keys()) & set(target_keys.keys())
-
-    resolved_findings = [
-        {
-            "id": base_keys[k].id,
-            "rule_id": base_keys[k].rule_id,
-            "severity": base_keys[k].severity,
-            "file_path": base_keys[k].file_path,
-            "line_start": base_keys[k].line_start,
-            "description": base_keys[k].description,
-        }
-        for k in resolved_keys
-    ]
-
-    new_findings = [
-        {
-            "id": target_keys[k].id,
-            "rule_id": target_keys[k].rule_id,
-            "severity": target_keys[k].severity,
-            "file_path": target_keys[k].file_path,
-            "line_start": target_keys[k].line_start,
-            "description": target_keys[k].description,
-        }
-        for k in new_keys
-    ]
-
-    score_delta = round(target_run.health_score - base_run.health_score, 1)
-    debt_delta = round(target_run.tech_debt_hours - base_run.tech_debt_hours, 1)
-
-    return {
-        "base_run": {
-            "id": base_run.id,
-            "health_score": base_run.health_score,
-            "health_grade": base_run.health_grade,
-            "tech_debt_hours": base_run.tech_debt_hours,
-            "total_findings": len(base_findings),
-            "created_at": base_run.created_at,
-        },
-        "target_run": {
-            "id": target_run.id,
-            "health_score": target_run.health_score,
-            "health_grade": target_run.health_grade,
-            "tech_debt_hours": target_run.tech_debt_hours,
-            "total_findings": len(target_findings),
-            "created_at": target_run.created_at,
-        },
-        "metrics_delta": {
-            "health_score_delta": score_delta,
-            "tech_debt_hours_delta": debt_delta,
-            "resolved_count": len(resolved_keys),
-            "new_count": len(new_keys),
-            "persisting_count": len(persisting_keys),
-        },
-        "resolved_findings": resolved_findings,
-        "new_findings": new_findings,
-    }
 
 
 @router.get("/projects/{project_id}/reports/latest")

@@ -29,12 +29,14 @@ export interface AnalysisRun {
   completed_at?: string;
 }
 
+export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'info';
+
 export interface Finding {
   id: string;
   run_id: string;
   rule_id: string;
   language: string;
-  severity: 'critical' | 'high' | 'medium' | 'low' | 'info';
+  severity: Severity;
   confidence: 'Measured' | 'Heuristic';
   file_path: string;
   line_start: number;
@@ -55,6 +57,8 @@ export interface Suggestion {
   rationale: string;
   risks: string;
   unified_diff?: string;
+  analogy?: string | null;
+  modified_code?: string | null;
   status: 'UNVERIFIED' | 'ACCEPTED' | 'REJECTED' | 'DEFERRED';
   created_at: string;
 }

@@ -57,7 +57,7 @@ export function HistoryPage() {
     async function loadHistory() {
       try {
         let projData: Project | null = null
-        if (!id || id === "proj-1" || id === "latest") {
+        if (!id || id === "latest") {
           projData = await apiClient.getLatestProject()
         } else {
           projData = await apiClient.getProject(id).catch(() => null)
@@ -422,7 +422,7 @@ export function HistoryPage() {
 
               <div className="flex items-center gap-2">
                 <a
-                  href={`/api/analysis-runs/${run.id}/report?format=html`}
+                  href={apiClient.getRunReportUrl(run.id, "html")}
                   target="_blank"
                   rel="noreferrer"
                   title="Printable Report"

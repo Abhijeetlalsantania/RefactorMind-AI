@@ -59,16 +59,14 @@ def validate_patch_scope(unified_diff: str, target_file_path: str) -> tuple[bool
     if not unified_diff.strip():
         return False, "Unified diff is empty."
 
-    # Check for path traversal in diff headers
-    if ".." in unified_diff:
-        return False, "Security violation: path traversal detected in unified diff."
-
     # Extract target files from diff headers (e.g. --- a/path +++ b/path)
-    file_headers = re.findall(r"^--- [ab]/(.*?)$", unified_diff, re.MULTILINE)
+    file_headers = re.findall(r"^(?:---|\+\+\+)\s+(?:[ab]/)?(.*?)$", unified_diff, re.MULTILINE)
     target_clean = target_file_path.replace("\\", "/").lstrip("/")
 
     for header_file in file_headers:
-        cleaned_header = header_file.replace("\\", "/").lstrip("/")
+        cleaned_header = header_file.strip().replace("\\", "/").lstrip("/")
+        if ".." in cleaned_header:
+            return False, "Security violation: path traversal detected in unified diff header."
         if cleaned_header != target_clean and not cleaned_header.endswith(target_clean):
             return False, f"Patch scope violation: diff touches unexpected path '{cleaned_header}', expected '{target_clean}'."
 

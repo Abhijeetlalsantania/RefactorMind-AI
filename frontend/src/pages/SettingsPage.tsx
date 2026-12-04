@@ -91,12 +91,15 @@ export function SettingsPage() {
     setIsTestingKey(true)
     setTestResult(null)
     try {
-      const status = await apiClient.getAiStatus()
+      const [health, status] = await Promise.all([
+        apiClient.getHealth(),
+        apiClient.getAiStatus(),
+      ])
       setAiStatus(status)
       if (status.gemini_configured) {
-        setTestResult(`Success: Connected to Google Gemini (${status.active_model}). Live AI proposal generation is operational.`)
+        setTestResult(`Success: Backend (${health.version}) & Google Gemini (${status.active_model}) are operational.`)
       } else {
-        setTestResult("Gemini API key is not configured in .env. Falling back to Offline Demo Provider.")
+        setTestResult(`Backend (${health.version}) online, but GEMINI_API_KEY is not configured in .env.`)
       }
     } catch (err: any) {
       setTestResult(`Connection error: ${err.message}`)

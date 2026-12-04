@@ -72,7 +72,9 @@ class GeminiProvider(BaseAIProvider):
                     if res.status_code == 200:
                         data = res.json()
                         text = data["candidates"][0]["content"]["parts"][0]["text"]
-                        return validate_ai_json_output(text)
+                        proposal = validate_ai_json_output(text)
+                        proposal.provider_used = "gemini"
+                        return proposal
                     else:
                         print(f"[WARN] Gemini model {model_name} returned {res.status_code}: {res.text[:120]}")
                 except Exception as e:

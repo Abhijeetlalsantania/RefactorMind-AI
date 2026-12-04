@@ -39,12 +39,38 @@ export function SuggestionReviewPage() {
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null)
   const [statusNotice, setStatusNotice] = useState<string | null>(null)
 
+  const getUserSettings = () => {
+    try {
+      const raw = localStorage.getItem("refactormind_settings")
+      if (raw) return JSON.parse(raw)
+    } catch {
+      // ignore invalid JSON
+    }
+    return { aiProvider: "auto", beginnerMode: true }
+  }
+
+  const deriveModifiedCode = (s: Suggestion, orig: string, ruleId: string): string => {
+    if (s.modified_code && s.modified_code.trim()) {
+      return s.modified_code
+    }
+    if (s.unified_diff) {
+      const added = s.unified_diff
+        .split("\n")
+        .filter((line) => line.startsWith("+") && !line.startsWith("+++"))
+        .map((line) => line.substring(1))
+      if (added.length > 0) {
+        return added.join("\n")
+      }
+    }
+    return `# No diff lines returned for ${ruleId}\n${orig}`
+  }
+
   const loadSuggestion = async (providerOverride?: string) => {
     setIsLoading(true)
     setError(null)
     try {
       let f: Finding | null = null
-      if (!id || id === "find-1" || id === "latest") {
+      if (!id || id === "latest") {
         f = await apiClient.getLatestFinding()
       } else {
         f = await apiClient.getFinding(id).catch(() => null)
@@ -57,36 +83,22 @@ export function SuggestionReviewPage() {
       }
 
       setFinding(f)
+      const userCfg = getUserSettings()
+      const preferredProvider =
+        providerOverride ||
+        (userCfg.aiProvider === "offline" ? "offline_demo" : "auto")
 
-      // Create or get suggestion with auto AI detection
       const s = await apiClient.createSuggestion(f.id, {
-        provider: providerOverride || "auto",
-        beginner_mode: true,
+        provider: preferredProvider,
+        beginner_mode: userCfg.beginnerMode ?? true,
       })
       setSuggestion(s)
-      setDecision(s.status as any)
+      setDecision(s.status)
 
-      // Get snippet for original
       const snip = await apiClient.getFindingSnippet(f.id).catch(() => null)
-      const orig = snip?.bounded_snippet || `# Original excerpt for ${f.file_path}:${f.line_start}\ndef ${f.affected_symbol || "routine"}():\n    pass`
+      const orig = snip?.bounded_snippet || ""
       setOriginalCode(orig)
-
-      // Derive candidate code from suggestion diff
-      let refactored = `# Refactored candidate (${s.provider.toUpperCase()} AI)\n# Target rule: ${f.rule_id}\n`
-      if (s.unified_diff) {
-        const added = s.unified_diff
-          .split("\n")
-          .filter((line) => line.startsWith("+") && !line.startsWith("+++"))
-          .map((line) => line.substring(1))
-        if (added.length > 0) {
-          refactored += added.join("\n")
-        } else {
-          refactored += orig
-        }
-      } else {
-        refactored += orig
-      }
-      setModifiedCode(refactored)
+      setModifiedCode(deriveModifiedCode(s, orig, f.rule_id))
     } catch (err: any) {
       console.error("Failed to load suggestion from backend:", err)
       setError(err.message || "Failed to generate AI suggestion.")
@@ -100,29 +112,24 @@ export function SuggestionReviewPage() {
   }, [id])
 
   const handleRegenerate = async (provider: "gemini" | "offline_demo") => {
-    if (!finding) return
+    if (!finding || !suggestion) return
     setIsRegenerating(true)
     try {
-      const s = await apiClient.createSuggestion(finding.id, { provider, beginner_mode: true })
+      const userCfg = getUserSettings()
+      const s = await apiClient.regenerateSuggestion(suggestion.id, {
+        provider,
+        beginner_mode: userCfg.beginnerMode ?? true,
+      })
       setSuggestion(s)
-      setDecision(s.status as any)
-      setStatusNotice(`Regenerated suggestion using ${provider === "gemini" ? "Google Gemini AI" : "Offline Demo Engine"}.`)
-
-      let refactored = `# Refactored candidate (${s.provider.toUpperCase()} AI)\n# Target rule: ${finding.rule_id}\n`
-      if (s.unified_diff) {
-        const added = s.unified_diff
-          .split("\n")
-          .filter((line) => line.startsWith("+") && !line.startsWith("+++"))
-          .map((line) => line.substring(1))
-        if (added.length > 0) {
-          refactored += added.join("\n")
-        } else {
-          refactored += originalCode
-        }
+      setDecision(s.status)
+      if (provider === "gemini" && s.provider !== "gemini") {
+        setStatusNotice("Google Gemini API was unavailable or timed out; fell back to the Offline Rule Engine.")
       } else {
-        refactored += originalCode
+        setStatusNotice(
+          `Regenerated suggestion using ${s.provider === "gemini" ? "Google Gemini AI" : "Offline Rule Engine"}.`
+        )
       }
-      setModifiedCode(refactored)
+      setModifiedCode(deriveModifiedCode(s, originalCode, finding.rule_id))
     } catch (err: any) {
       setStatusNotice(`Failed to regenerate: ${err.message}`)
     } finally {
@@ -133,24 +140,24 @@ export function SuggestionReviewPage() {
   const handleDecision = async (newDecision: "ACCEPT" | "REJECT" | "DEFER") => {
     if (!suggestion) return
     try {
-      await apiClient.recordDecision(suggestion.id, newDecision)
-      setDecision(newDecision as any)
-      setStatusNotice(`Decision recorded: ${newDecision}. Original state is backed up.`)
-    } catch {
-      setDecision(newDecision as any)
-      setStatusNotice(`Decision recorded locally: ${newDecision}.`)
+      const updated = await apiClient.recordDecision(suggestion.id, newDecision)
+      setSuggestion(updated)
+      setDecision(updated.status)
+      setStatusNotice(`Decision recorded: ${updated.status}. Original state is backed up.`)
+    } catch (err: any) {
+      setStatusNotice(`Error recording decision: ${err.message || "Backend request failed."}`)
     }
   }
 
   const handleUndo = async () => {
     if (!suggestion) return
     try {
-      await apiClient.undoDecision(suggestion.id)
-      setDecision("UNVERIFIED")
+      const updated = await apiClient.undoDecision(suggestion.id)
+      setSuggestion(updated)
+      setDecision(updated.status)
       setStatusNotice("Decision reverted. Codebase restored to working snapshot.")
-    } catch {
-      setDecision("UNVERIFIED")
-      setStatusNotice("Reverted to unverified candidate.")
+    } catch (err: any) {
+      setStatusNotice(`Error reverting decision: ${err.message || "Backend request failed."}`)
     }
   }
 
@@ -160,17 +167,9 @@ export function SuggestionReviewPage() {
     try {
       const res = await apiClient.runValidation(suggestion.id)
       setValidationResult(res)
-    } catch {
-      setValidationResult({
-        id: "val-sim",
-        suggestion_id: suggestion.id,
-        syntax_check: "passed",
-        test_check: "limited",
-        linter_check: "passed",
-        outcome: "limited",
-        details: { compiler: "python -m py_compile / node --check", message: "Syntax compiled cleanly. Tests limited." },
-        created_at: new Date().toISOString(),
-      })
+    } catch (err: any) {
+      setValidationResult(null)
+      setStatusNotice(`Sandboxed validation failed: ${err.message || "Backend request failed."}`)
     } finally {
       setIsValidating(false)
     }
@@ -229,11 +228,11 @@ export function SuggestionReviewPage() {
                   ? "bg-[var(--severity-critical-bg)] text-[var(--severity-critical)]"
                   : "bg-[var(--brand-glow)] text-[var(--brand-indigo)]"
               }`}>
-                {decision === "ACCEPTED" ? "Patch Approved" : decision === "REJECTED" ? "Rejected" : "Unverified Candidate"}
+                {decision === "ACCEPTED" ? "Patch Approved" : decision === "REJECTED" ? "Rejected" : decision === "DEFERRED" ? "Deferred" : "Unverified Candidate"}
               </span>
               {suggestion.provider === "gemini" ? (
                 <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-                  <Sparkles className="h-3 w-3" /> Google Gemini 3.5 Flash (Live AI)
+                  <Sparkles className="h-3 w-3" /> Google Gemini (Live AI)
                 </span>
               ) : (
                 <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-[var(--bg-elevated)] text-[var(--text-muted)] border border-token">
@@ -247,6 +246,12 @@ export function SuggestionReviewPage() {
             <p className="text-xs text-[var(--text-muted)] mt-1 max-w-2xl">
               {suggestion.rationale}
             </p>
+            {suggestion.analogy && (
+              <div className="mt-3 p-3 rounded-app-sm bg-[var(--brand-glow)]/40 border border-[var(--brand-indigo)]/30 text-xs text-[var(--text-primary)] max-w-2xl">
+                <span className="font-semibold text-[var(--brand-indigo)]">Beginner Analogy: </span>
+                {suggestion.analogy}
+              </div>
+            )}
           </div>
 
           {/* Action Decision Buttons */}
