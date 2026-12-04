@@ -3,7 +3,15 @@
  * Connects frontend UI to FastAPI backend engine.
  */
 
-const API_BASE_URL = (import.meta.env?.VITE_API_URL || '/api').replace(/\/$/, '');
+const rawApiUrl = (
+  import.meta.env?.BACKEND_URL ||
+  import.meta.env?.VITE_API_URL ||
+  '/api'
+).replace(/\/+$/, '');
+const API_BASE_URL =
+  rawApiUrl === '/api' || rawApiUrl.endsWith('/api')
+    ? rawApiUrl
+    : `${rawApiUrl}/api`;
 
 export interface Project {
   id: string;
